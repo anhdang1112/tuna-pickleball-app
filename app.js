@@ -94,8 +94,9 @@
   }
 
   const myGroups = () => (remote && me() && me().groups) || [];
-  const pageHead = () => `<div class="page-head"><div class="eyebrow">${t('Group')}</div>${remote
-    ? `<button class="group-pick" data-act="groups" aria-label="${t('Switch or create group')}"><h1>${esc(db.group.name)}</h1><span class="caret">▾</span></button>`
+  // Tapping the group name opens the group sheet: rename it (admins) and, online, switch or create groups.
+  const pageHead = () => `<div class="page-head"><div class="eyebrow">${t('Group')}</div>${remote || isAdmin()
+    ? `<button class="group-pick" data-act="groups" aria-label="${remote ? t('Switch or create group') : t('Rename group')}"><h1>${esc(db.group.name)}</h1><span class="caret">${remote ? '▾' : '✎'}</span></button>`
     : `<h1>${esc(db.group.name)}</h1>`}</div>`;
 
   function commit(msg) {
@@ -118,6 +119,7 @@
     document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
     $('#lang-dd').innerHTML = langDropdown();
+    $('#install-slot').innerHTML = installBtn();
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
@@ -134,7 +136,7 @@
   function renderModal() {
     const box = $('#modal');
     if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; return; }
-    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup, 'new-session': viewNewSession };
+    const views = { install: viewInstall, record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup, 'new-session': viewNewSession };
     const prev = box.querySelector('.sheet');
     const keep = prev && !box.hidden && prev.dataset.type === ui.modal.type ? prev.scrollTop : 0;
     box.innerHTML = `<div data-type="${ui.modal.type}" class="sheet ${ui.modal.type === 'record' ? 'page' : ''}">${views[ui.modal.type]()}</div>`;
@@ -1034,18 +1036,22 @@
   }
 
   /* ---------- Settings ---------- */
+  // Settings: a profile card, then one list of actions, then the rating rules (folded by default).
   function viewSettings() {
-    const dis = isAdmin() ? '' : 'disabled';
-    return `
-      ${remote ? viewAccount() : ''}
-      <div class="card"><label>${t('Group name')}<input data-f="group.name" value="${esc(db.group.name)}" ${dis}></label></div>
-      ${viewEloRules()}
-      <div class="card"><h3>${t('Data')}</h3>
-        ${remote ? `<p class="muted small">${t('Data is stored in Supabase, shared by the whole group and updated live.')}</p><div class="row wrap"><button class="btn" data-act="export">${t('Download backup')}</button></div></div>`
-          : `<p class="muted small">${t('Data is stored on this device only. Fill in config.js to share it with the group through Supabase.')}</p>
-        <div class="row wrap"><button class="btn" data-act="export">${t('Download backup')}</button>
-        <label class="btn">${t('Import backup')}<input type="file" accept="application/json" data-f="import" hidden></label>
-        <button class="btn danger" data-act="reset">${t('Delete all data')}</button></div></div>`}`;
+    const row = (act, icon, label, cls = '') => `<button class="set-row ${cls}" data-act="${act}"><span class="set-ic">${icon}</span><span class="grow">${label}</span><span class="chev">›</span></button>`;
+    const items = [
+      canInstall() && row('install', '📲', t('Install app')),
+      remote && isAdmin() && row('copy-invite', '🔗', t('Copy invite link')),
+      remote && row('groups', '👥', L`Groups (${myGroups().length})`),
+      row('export', '💾', t('Download backup')),
+      !remote && `<label class="set-row"><span class="set-ic">📥</span><span class="grow">${t('Import backup')}</span><span class="chev">›</span><input type="file" accept="application/json" data-f="import" hidden></label>`,
+      !remote && row('reset', '🗑', t('Delete all data'), 'danger'),
+      remote && row('logout', '↪', t('Sign out'), 'danger'),
+    ].filter(Boolean).join('');
+    return `${remote ? viewAccount() : ''}
+      <div class="card set-list">${items}</div>
+      ${remote ? '' : `<p class="muted small">${t('Data is stored on this device only. Fill in config.js to share it with the group through Supabase.')}</p>`}
+      ${viewEloRules()}`;
   }
 
   // Language: two small flags in the top bar (SVG, because flag emoji do not show on Windows).
@@ -1053,6 +1059,20 @@
     vi: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ff0" points="15,4 16.18,7.63 20,7.63 16.91,9.87 18.09,13.5 15,11.26 11.91,13.5 13.09,9.87 10,7.63 13.82,7.63"/></svg>',
     en: '<svg viewBox="0 0 60 40"><clipPath id="fl-uk"><path d="M30,20 h30 v20 z v20 h-30 z h-30 v-20 z v-20 h30 z"/></clipPath><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" clip-path="url(#fl-uk)" stroke="#c8102e" stroke-width="5"/><path d="M30,0 v40 M0,20 h60" stroke="#fff" stroke-width="12"/><path d="M30,0 v40 M0,20 h60" stroke="#c8102e" stroke-width="7"/></svg>',
   };
+  // Install as an app: Chrome / Edge / Android give a prompt; iPhone and iPad need Share > Add to Home Screen.
+  let installEvt = null;
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const canInstall = () => !standalone() && (!!installEvt || isIOS());
+  const installBtn = () => canInstall() ? `<button class="install-btn" data-act="install">📲 ${t('Install')}</button>` : '';
+  function refreshInstall() {
+    const slot = $('#install-slot');
+    if (slot) slot.innerHTML = installBtn();
+    if (db && !gate && ui.tab === 'settings') $('#view').innerHTML = viewSettings();
+  }
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; refreshInstall(); });
+  addEventListener('appinstalled', () => { installEvt = null; toast(t('App installed – open it from your home screen')); refreshInstall(); });
+
   const LANGS = [['vi', 'Tiếng Việt', 'VI'], ['en', 'English', 'EN']];
   // Top-bar dropdown: the current flag and code; tap to open the list (names always in their own language).
   function langDropdown() {
@@ -1068,7 +1088,7 @@
   // same functions the ratings use, so the numbers here always match the app.
   function viewEloRules() {
     const E = PB.ELO, win = E.k / 2, winNew = E.kNew / 2;
-    return `<div class="card elo"><h3>${t('How the rating works')} <span class="tag mini">${t('Fixed')}</span></h3>
+    return `<details class="card elo" id="elo" ${ui.eloOpen ? 'open' : ''}><summary><span class="set-ic">📖</span><span class="grow">${t('How the rating works')}</span><span class="tag mini">${t('Fixed')}</span><span class="chev">›</span></summary>
       <p class="muted small">${t('The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.')}</p>
       <ol class="rules">
         <li>${L`<b>Starting rating</b>: everyone starts at <b>${E.start}</b>.`}</li>
@@ -1084,28 +1104,37 @@
         <div><span>${t('Win 11–0 against the top-rated team')}</span><b class="up">+${win}</b></div>
         <div><span>${t('Lose 9–11')}</span><b class="down">−${win}</b></div>
       </div>
-      <p class="muted small">${L`So a rating is ${E.start} + ${win} × (wins − losses), plus a little extra movement in each player’s first ${E.newGames} matches.`}</p></div>`;
+      <p class="muted small">${L`So a rating is ${E.start} + ${win} × (wins − losses), plus a little extra movement in each player’s first ${E.newGames} matches.`}</p></details>`;
   }
 
   function viewAccount() {
     const m = member(me().memberId);
     const left = isAdmin() && Store.localLeftovers();
-    const asName = esc(m ? m.name : '?'), role = isAdmin() ? t('admin') : t('member');
-    return `<div class="card"><h3>${t('Account')}</h3>
-      <p>${esc(me().email || '')}<br>${L`In this group as <b>${asName}</b> · ${role}`}</p>
-      <div class="row wrap">
-        ${isAdmin() ? `<button class="btn" data-act="copy-invite">🔗 ${t('Copy invite link')}</button>` : ''}
-        ${m ? `<button class="btn" data-act="edit-member" data-id="${m.id}">${avatar(m.id, 'sm')} ${t('My icon &amp; profile')}</button>` : ''}
-        <button class="btn" data-act="groups">👥 ${L`Groups (${myGroups().length})`}</button>
-        <button class="btn" data-act="logout">${t('Sign out')}</button>
-      </div>
-      ${left ? `<p class="muted small">${L`This device still has old data not yet in the group: ${left.members.length} players, ${left.sessions.length} sessions, ${left.matches.length} matches. Players with the same name are merged.`}</p>
-        <div class="row wrap"><button class="btn primary" data-act="upload-local">${t('Upload to group')}</button><button class="btn" data-act="forget-local">${t('Discard old data')}</button></div>` : ''}
-    </div>`;
+    const role = isAdmin() ? t('Admin') : t('Member');
+    const body = `${m ? avatar(m.id, 'lg') : ''}<span class="grow"><b>${esc(m ? m.name : '?')}</b>
+        <small>${esc(me().email || '')}</small><span class="tag mini ${isAdmin() ? 'ok' : ''}">${role}</span></span>`;
+    return `${m ? `<button class="card set-me" data-act="edit-member" data-id="${m.id}">${body}<span class="set-edit">${t('Edit')} ›</span></button>`
+      : `<div class="card set-me">${body}</div>`}
+      ${left ? `<div class="card"><p class="muted small">${L`This device still has old data not yet in the group: ${left.members.length} players, ${left.sessions.length} sessions, ${left.matches.length} matches. Players with the same name are merged.`}</p>
+        <div class="row wrap"><button class="btn primary" data-act="upload-local">${t('Upload to group')}</button><button class="btn" data-act="forget-local">${t('Discard old data')}</button></div></div>` : ''}`;
+  }
+
+  function viewInstall() {
+    return `<h2>📲 ${t('Install Kitchen King')}</h2>
+      <p>${t('On iPhone / iPad, open this page in <b>Safari</b>, then:')}</p>
+      <ol class="install-steps">
+        <li>${t('Tap the <b>Share</b> button <span class="ios-share">⬆</span> at the bottom (or top) of Safari.')}</li>
+        <li>${t('Scroll down and tap <b>Add to Home Screen</b>.')}</li>
+        <li>${t('Tap <b>Add</b>. The app opens full screen from its icon, like any other app.')}</li>
+      </ol>
+      <div class="row"><button class="btn primary grow" data-act="close">${t('Got it')}</button></div>`;
   }
 
   /* ---------- Groups (one account can play in several) ---------- */
   function viewGroups() {
+    const rename = isAdmin() ? `<div class="grp-rename"><label>${t('Group name')}<input id="grp-name" value="${esc(db.group.name)}" maxlength="60" enterkeyhint="done"></label>
+        <button class="btn primary" data-act="rename-group">${t('Save')}</button></div>` : '';
+    if (!remote) return `<h2>${t('Rename group')}</h2>${rename}<div class="row"><button class="btn grow" data-act="close">${t('Close')}</button></div>`;
     const list = myGroups();
     const rows = list.map((g) => {
       const on = g.id === me().groupId;
@@ -1120,7 +1149,7 @@
         <span class="grp-ic">⏳</span><span class="grow"><b>${esc(r.group_name)}</b><small>${L`Waiting for an admin to approve (as ${as})`}</small></span>
         <button class="btn" data-act="cancel-req" data-id="${r.id}">${t('Cancel')}</button></div>`;
     }).join('');
-    return `<h2>${t('Your groups')}</h2>
+    return `${rename ? `<h2>${t('This group')}</h2>${rename}` : ''}<h2>${t('Your groups')}</h2>
       <p class="muted small">${t('Play with different crews? Each group has its own members, sessions, ratings and money. To join someone else’s group, open the invite link their admin sends you.')}</p>
       <div class="grp-list">${rows}${pending}</div>
       <div class="row"><button class="btn grow" data-act="close">${t('Close')}</button>
@@ -1494,9 +1523,12 @@
       if (!/^\d{6,10}$/.test(code)) { toast(t('Enter the code from the email')); return; }
       Store.verifyCode(gate.sent, code).then(() => boot(), (e) => toast(L`The code is wrong or has expired: ${I18N.tr(String(e.message))}`));
     },
-    groups: () => {
-      if (!remote) { toast(t('Groups need the online version (Supabase in config.js)')); return; }
-      ui.modal = { type: 'groups' }; render();
+    groups: () => { ui.modal = { type: 'groups' }; render(); },
+    'rename-group': () => {
+      const el = $('#grp-name'), name = (el && el.value || '').trim();
+      if (!name) { toast(t('Type a group name')); return; }
+      if (name === db.group.name) { act.close(); return; }
+      db.group.name = name; ui.modal = null; commit(t('Group name saved'));
     },
     'new-group': () => { ui.modal = { type: 'new-group' }; render(); $('#ng-group').focus(); },
     'switch-group': (el) => { Store.switchGroup(el.dataset.id); },
@@ -1546,6 +1578,15 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
     lang: (el) => { ui.langOpen = false; I18N.setLang(el.dataset.v); render(); },
+    install: async () => {
+      if (installEvt) {
+        // A prompt can be shown only once; the browser fires a new event if the user can still install.
+        const e = installEvt; installEvt = null; e.prompt();
+        await e.userChoice.catch(() => null);
+        refreshInstall(); return;
+      }
+      ui.modal = { type: 'install' }; render();
+    },
     'lang-open': () => { ui.langOpen = !ui.langOpen; $('#lang-dd').innerHTML = langDropdown(); },
     reset: () => {
       if (!confirm(t('Delete all members, sessions and matches on this device? This cannot be undone unless you have a backup file.'))) return;
@@ -1556,9 +1597,11 @@
   // Actions that change a session; refused once it is closed.
   const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr', 'del-session', 'pt-add']);
   // Enter in a "new player" box adds them.
+  document.addEventListener('toggle', (e) => { if (e.target.id === 'elo') ui.eloOpen = e.target.open; }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'ns-new') { e.preventDefault(); act['ns-add'](); }
+    if (e.target.id === 'grp-name') { e.preventDefault(); act['rename-group'](); }
     if (e.target.id === 'pt-new') { e.preventDefault(); if (openSession()) act['pt-add'](); }
   });
 
