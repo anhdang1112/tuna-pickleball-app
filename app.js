@@ -66,18 +66,18 @@
   // otherwise it is their initial in a colour fixed by their id, so it never changes with rank.
   const AV = [['#e3edfa', '#2b5a8a'], ['#ece6fa', '#5a4494'], ['#fbefd6', '#80600f'], ['#dff1e6', '#2c6643'], ['#fce7df', '#94462a'], ['#e7ece6', '#4b574e'],
     ['#fde2e4', '#9b2c3b'], ['#dff3f2', '#1d6b6b'], ['#0f3d2e', '#c8f04a'], ['#18261f', '#f4c542']];
-  // Icons: Fluent 3D emoji (Microsoft, MIT licence), 128px WebP files in avatars/.
+  // Two groups of emoji: Cool and Cute. Every icon from the first list is still here, so old picks keep working.
   const AV_SETS = [
-    ['Cool', ['sunglasses', 'ninja', 'hero', 'mage', 'prince', 'astronaut', 'cowboy', 'robot', 'lion', 'tiger', 'wolf', 'fox', 'eagle', 'dragon', 'shark', 'gorilla', 'octopus', 'fire', 'bolt', 'rocket', 'crown', 'gem', 'pingpong']],
-    ['Cute', ['princess', 'fairy', 'heroine', 'witch', 'unicorn', 'cat', 'rabbit', 'panda', 'koala', 'hamster', 'chick', 'frog', 'butterfly', 'blossom', 'tulip', 'sunflower', 'clover', 'heart', 'star', 'strawberry', 'cupcake', 'bubbletea', 'ribbon']],
+    ['Cool', ['😎', '🦸‍♂️', '🧙‍♂️', '🤴', '👨‍🚀', '🤠', '🤖', '👻', '🦁', '🐯', '🐺', '🦊', '🦅', '🐉', '🦈', '🦍', '🦖', '🐙', '🐵', '🐢', '🔥', '⚡', '🚀', '👑', '💎', '🌶️', '🏓', '🎾']],
+    ['Cute', ['👸', '🧚‍♀️', '🦸‍♀️', '🧙‍♀️', '🧜‍♀️', '🦄', '🐱', '🐰', '🐼', '🐨', '🐹', '🐥', '🐸', '🐝', '🦋', '🌸', '🌷', '🌻', '🍀', '💖', '🌟', '🌈', '🍓', '🍉', '🧁', '🍭', '🎀']],
   ];
   const AV_ICONS = AV_SETS.flatMap((x) => x[1]);
-  // Picks saved before the 3D set (plain emoji) map to the closest new icon.
-  const AV_OLD = { '🏓': 'pingpong', '🎾': 'pingpong', '🔥': 'fire', '⚡': 'bolt', '👑': 'crown', '🚀': 'rocket', '💎': 'gem', '🍀': 'clover', '🦊': 'fox', '🐯': 'tiger', '🦁': 'lion', '🐼': 'panda', '🐨': 'koala', '🐸': 'frog', '🐵': 'gorilla', '🦄': 'unicorn', '🐉': 'dragon', '🦅': 'eagle', '🦈': 'shark', '🐢': 'frog', '🐝': 'butterfly', '🍉': 'strawberry', '🌶️': 'fire', '😎': 'sunglasses', '🤠': 'cowboy', '🐙': 'octopus', '🤖': 'robot', '👻': 'ninja' };
-  const avSrc = (key) => `avatars/${key}.webp`;
+  // Picks saved during the short-lived 3D icon set (file names) map back to the matching emoji.
+  const AV_3D = { sunglasses: '😎', ninja: '🦸‍♂️', hero: '🦸‍♂️', mage: '🧙‍♂️', prince: '🤴', astronaut: '👨‍🚀', cowboy: '🤠', robot: '🤖', lion: '🦁', tiger: '🐯', wolf: '🐺', fox: '🦊', eagle: '🦅', dragon: '🐉', shark: '🦈', gorilla: '🦍', octopus: '🐙', fire: '🔥', bolt: '⚡', rocket: '🚀', crown: '👑', gem: '💎', pingpong: '🏓',
+    princess: '👸', fairy: '🧚‍♀️', heroine: '🦸‍♀️', witch: '🧙‍♀️', unicorn: '🦄', cat: '🐱', rabbit: '🐰', panda: '🐼', koala: '🐨', hamster: '🐹', chick: '🐥', frog: '🐸', butterfly: '🦋', blossom: '🌸', tulip: '🌷', sunflower: '🌻', clover: '🍀', heart: '💖', star: '🌟', strawberry: '🍓', cupcake: '🧁', bubbletea: '🧁', ribbon: '🎀' };
   function parseAvatar(a) {
     const [raw, c] = String(a || '').split('|');
-    const icon = AV_OLD[raw] || raw;
+    const icon = AV_3D[raw] || raw;
     const color = c === '' || c == null || !AV[+c] ? null : +c;
     return { icon: AV_ICONS.includes(icon) ? icon : '', color };
   }
@@ -86,12 +86,11 @@
     let h = 0;
     for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
     const [bg, fg] = AV[pick.color != null ? pick.color : Math.abs(h) % 6];
-    return { bg, fg, icon: pick.icon, text: (nameOf(id).trim()[0] || '?').toUpperCase() };
+    return { bg, fg, icon: pick.icon, text: pick.icon || (nameOf(id).trim()[0] || '?').toUpperCase() };
   }
-  const avInner = (icon, text) => icon ? `<img src="${avSrc(icon)}" alt="" draggable="false">` : esc(text);
   function avatar(id, size = '') {
     const a = avatarLook(id);
-    return `<span class="av ${size} ${a.icon ? 'pic' : ''}" style="background:${a.bg};color:${a.fg}">${avInner(a.icon, a.text)}</span>`;
+    return `<span class="av ${size} ${a.icon ? 'emo' : ''}" style="background:${a.bg};color:${a.fg}">${esc(a.text)}</span>`;
   }
 
   const myGroups = () => (remote && me() && me().groups) || [];
@@ -792,9 +791,6 @@
       const F = '"Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif';
       if (document.fonts) await Promise.all(['400', '600', '800'].map((w) => document.fonts.load(`${w} 32px "Be Vietnam Pro"`)));
       const logo = await loadImg('icons/icon.svg').catch(() => null);
-      const pics = {};
-      await Promise.all([...new Set(s.attendees.map((a) => avatarLook(a.id).icon).filter(Boolean))]
-        .map((k) => loadImg(avSrc(k)).then((im) => { pics[k] = im; }).catch(() => {})));
       const ms = PB.sortMatches(sessionMatches(s.id));
       const rows = PB.sessionStandings(db.members, ms, calc.deltas);
       const total = sessionTotal(s), people = s.attendees.length;
@@ -814,10 +810,8 @@
           const look = avatarLook(id), bg = look.bg, fg = look.fg;
           if (ring) { ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(cx, cy, r + 7, 0, Math.PI * 2); ctx.fill(); }
           ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-          const pic = look.icon && pics[look.icon];
-          if (pic) { const d = r * 1.56; ctx.drawImage(pic, cx - d / 2, cy - d / 2, d, d); return; }
-          font(800, Math.round(r * 0.9)); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(look.text, cx, cy + 2); ctx.textBaseline = 'alphabetic';
+          font(800, Math.round(r * (look.icon ? 1.05 : 0.9))); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(look.text, cx, cy + (look.icon ? 4 : 2)); ctx.textBaseline = 'alphabetic';
         };
         const section = (title) => { y += 64; font(800, 34); text(title, P, y, C.ink); y += 26; };
 
@@ -973,10 +967,10 @@
     for (const c of String(m.id)) h = (h * 31 + c.charCodeAt(0)) | 0;
     const [bg, fg] = AV[pick.color != null ? pick.color : Math.abs(h) % 6];
     const initial = ((m.name || '').trim()[0] || '?').toUpperCase();
-    const btn = (ic) => `<button class="ap-ic ${pick.icon === ic ? 'on' : ''}" data-act="pick-icon" data-v="${ic}" ${ic ? '' : `title="${t('Use my initial')}"`}>${avInner(ic, initial)}</button>`;
+    const btn = (ic) => `<button class="ap-ic ${pick.icon === ic ? 'on' : ''}" data-act="pick-icon" data-v="${ic}" ${ic ? '' : `title="${t('Use my initial')}"`}>${ic || esc(initial)}</button>`;
     const icons = AV_SETS.map(([group, keys], i) => `<small class="muted ap-grp">${t(group)}</small><div class="ap-icons">${i ? '' : btn('')}${keys.map(btn).join('')}</div>`).join('');
     const colors = AV.map(([b, f], i) => `<button class="ap-col ${pick.color === i ? 'on' : ''}" data-act="pick-color" data-v="${i}" style="background:${b};color:${f}" aria-label="${L`Colour ${i + 1}`}">●</button>`).join('');
-    return `<div class="ap"><span class="av xl ${pick.icon ? 'pic' : ''}" style="background:${bg};color:${fg}">${avInner(pick.icon, initial)}</span>
+    return `<div class="ap"><span class="av xl ${pick.icon ? 'emo' : ''}" style="background:${bg};color:${fg}">${esc(pick.icon || initial)}</span>
       <div class="grow"><small class="muted">${t('Your icon')}</small>${icons}
       <small class="muted">${t('Colour')}</small><div class="ap-cols">${colors}</div></div></div>`;
   }
