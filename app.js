@@ -276,7 +276,11 @@
       return `<button class="card item check ${present.has(m.id) ? 'on' : ''}" data-act="toggle-att" data-id="${m.id}" ${isClosed(s) ? 'disabled' : ''}>
         <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span></button>`;
     }).join('');
-    return `${isClosed(s) ? '' : `<p class="muted">${s.attendees.length} playing. Tap a name to add or remove someone.</p>`}${rows || '<p class="muted">No members yet.</p>'}`;
+    const add = isClosed(s) ? '' : canAddMember()
+      ? `<div class="row ns-add"><input id="pt-new" class="grow" placeholder="Someone new? Type their name" maxlength="40" enterkeyhint="done">
+          <button class="btn" data-act="pt-add">+ Add</button></div>`
+      : '<p class="muted small">Someone new? Ask an admin to add them on the Members tab.</p>';
+    return `${isClosed(s) ? '' : `<p class="muted">${s.attendees.length} playing. Tap a name to add or remove someone.</p>`}${add}${rows || '<p class="muted">No members yet.</p>'}`;
   }
 
   function viewMatches(s, ms) {
@@ -1022,6 +1026,14 @@
         <button class="btn primary grow" data-act="new-group">+ New group</button></div>`;
   }
 
+  // Adding members writes to the members table, which only admins may do online.
+  const canAddMember = () => !remote || isAdmin();
+  const blankMember = (name) => ({ id: Store.uid(), name, level: 'mid', bank: { bin: '', account: '', name: '' }, active: true, role: 'member', userId: null, avatar: '' });
+  function nameTaken(name, extra) {
+    const n = name.trim().toLowerCase();
+    return db.members.some((m) => m.name.trim().toLowerCase() === n) || (extra || []).some((m) => m.name.trim().toLowerCase() === n);
+  }
+
   function lastSession() {
     return db.sessions.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0];
   }
@@ -1033,14 +1045,21 @@
     if (v('ns-date') != null) d.date = v('ns-date');
     if (v('ns-venue') != null) d.venue = v('ns-venue');
     if (v('ns-booker') != null) d.bookerId = v('ns-booker');
+    if (v('ns-new') != null) d.newName = v('ns-new');
     return d;
   }
 
   function viewNewSession() {
     const d = ui.modal.draft, picked = new Set(d.players), last = lastSession();
     const people = db.members.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-    const chips = people.map((m) => `<button class="ns-p ${picked.has(m.id) ? 'on' : ''}" data-act="ns-player" data-id="${m.id}">
-      ${avatar(m.id, 'sm')}<span>${esc(m.name)}</span>${picked.has(m.id) ? `<i>${d.players.indexOf(m.id) + 1}</i>` : ''}</button>`).join('');
+    const chip = (m, av) => `<button class="ns-p ${picked.has(m.id) ? 'on' : ''}" data-act="ns-player" data-id="${m.id}">
+      ${av}<span>${esc(m.name)}</span>${picked.has(m.id) ? `<i>${d.players.indexOf(m.id) + 1}</i>` : ''}</button>`;
+    const chips = people.map((m) => chip(m, avatar(m.id, 'sm'))).join('')
+      + (d.newPeople || []).map((m) => chip(m, `<span class="av sm new">${esc((m.name[0] || '?').toUpperCase())}</span>`)).join('');
+    const add = canAddMember()
+      ? `<div class="row ns-add"><input id="ns-new" class="grow" value="${esc(d.newName || '')}" placeholder="New player’s name" maxlength="40" enterkeyhint="done">
+          <button class="btn" data-act="ns-add">+ Add</button></div>`
+      : '<p class="muted small">Someone new? Ask an admin to add them on the Members tab.</p>';
     const opts = db.members.filter((m) => m.active !== false || m.id === d.bookerId)
       .map((m) => `<option value="${m.id}" ${m.id === d.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
     return `<h2>New session</h2>
@@ -1052,7 +1071,8 @@
       <div class="ns-head"><b>Players (${d.players.length})</b>
         <span>${last && last.attendees.length ? '<button class="link" data-act="ns-same">Same as last session</button>' : ''}
         ${d.players.length ? ' · <button class="link" data-act="ns-clear">Clear</button>' : ''}</span></div>
-      <div class="ns-list">${chips || '<p class="muted">Add members first on the Members tab.</p>'}</div>
+      <div class="ns-list">${chips || '<p class="muted">No members yet – add the first players below.</p>'}</div>
+      ${add}
       <p class="muted small">Tap in the order people arrive – the number decides who waits longest for the first games.</p>
       <div class="row"><button class="btn grow" data-act="close">Cancel</button>
         <button class="btn primary grow" data-act="create-session">Create session${d.players.length ? ` · ${d.players.length} players` : ''}</button></div>`;
@@ -1145,6 +1165,23 @@
       if (last) d.players = last.attendees.map((a) => a.id).filter((id) => { const m = member(id); return m && m.active !== false; });
       renderModal();
     },
+    'ns-add': () => {
+      const d = readNewSession(), name = (d.newName || '').trim();
+      if (!name) { toast('Type the new player’s name'); return; }
+      d.newPeople = d.newPeople || [];
+      if (nameTaken(name, d.newPeople)) { toast('This name is already in the group – pick it from the list'); return; }
+      const m = blankMember(name);
+      d.newPeople.push(m); d.players.push(m.id); d.newName = '';
+      renderModal(); const el = $('#ns-new'); if (el) el.focus();
+    },
+    'pt-add': () => {
+      const s = session(ui.sessionId), el = $('#pt-new'), name = (el && el.value || '').trim();
+      if (!name) { toast('Type the new player’s name'); return; }
+      if (nameTaken(name)) { toast('This name is already in the group – tap it in the list'); return; }
+      const m = blankMember(name);
+      db.members.push(m); s.attendees.push({ id: m.id, at: `${s.date}T${nowTime()}` });
+      commit(`${name} added`); const box = $('#pt-new'); if (box) box.focus();
+    },
     'ns-clear': () => { readNewSession().players = []; renderModal(); },
     'create-session': () => {
       const d = readNewSession();
@@ -1153,6 +1190,7 @@
       // Pick order sets the queue tie-break (earlier = waits longer), one second apart.
       const t0 = new Date();
       const at = (i) => { const x = new Date(t0.getTime() + i * 1000); return `${d.date}T${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}`; };
+      (d.newPeople || []).forEach((m) => { if (d.players.includes(m.id)) db.members.push(m); });
       const s = { id: Store.uid(), date: d.date, venue: d.venue.trim(), outdoor: false, bookerId: d.bookerId,
         attendees: d.players.map((id, i) => ({ id, at: at(i) })), expenses: [], paid: {} };
       // Only an admin or the booker may add costs (database rule), so only they get the empty "Court fee" line.
@@ -1396,7 +1434,14 @@
   };
 
   // Actions that change a session; refused once it is closed.
-  const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr', 'del-session']);
+  const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr', 'del-session', 'pt-add']);
+  // Enter in a "new player" box adds them.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'ns-new') { e.preventDefault(); act['ns-add'](); }
+    if (e.target.id === 'pt-new') { e.preventDefault(); if (openSession()) act['pt-add'](); }
+  });
+
   document.addEventListener('click', (e) => {
     if (e.target.closest('.rchart')) return; // tapping the chart reads values, it does not open the card
     const el = e.target.closest('[data-act], [data-tab]');

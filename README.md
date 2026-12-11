@@ -54,6 +54,8 @@ node --test tests/logic.test.js tests/sync.test.js
   lưu ở `members.avatar` dạng `icon|màu`. Chưa chọn thì dùng chữ cái đầu của tên.
 - Tạo buổi: **+ New session** mở form chọn ngày, sân, người đặt sân và **người chơi** (bấm theo thứ tự đến; có nút
   "Same as last session"). Không còn bước check-in; sửa danh sách ở tab Players của buổi.
+  Người mới (khách giao lưu): gõ tên ở ô "New player" trong form hoặc "Someone new?" ở tab Players → thành member mới
+  và vào buổi luôn (admin; online chỉ admin được thêm member).
 - Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
   thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.

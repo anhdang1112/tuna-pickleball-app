@@ -455,3 +455,6 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .ns-p { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
 .ns-p.on { border-color: var(--brand); background: #f3f9e6; font-weight: 700; }
 .ns-p i { font-style: normal; font-size: 11px; font-weight: 800; background: var(--brand); color: var(--accent); border-radius: 999px; min-width: 18px; height: 18px; line-height: 18px; text-align: center; padding: 0 4px; }
+.ns-add { margin: 12px 0 6px; gap: 8px; }
+.ns-add input { margin: 0; }
+.av.sm.new { background: var(--accent); color: var(--brand); }
