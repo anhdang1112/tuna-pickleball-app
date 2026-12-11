@@ -23,7 +23,7 @@
   let db = null;
   let gate = { state: 'loading' }; // login / nogroup / join / error screens before the app itself
   const remote = Store.mode === 'remote';
-  const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', offset: 0, viewAs: (() => { try { return localStorage.getItem('kk-view-as') || ''; } catch (_) { return ''; } })(), sort: 'rating', form: null, modal: null };
+  const ui = { tab: (() => { try { const v = sessionStorage.getItem('kk-open-tab'); sessionStorage.removeItem('kk-open-tab'); return v || 'session'; } catch (_) { return 'session'; } })(), sessionId: null, sub: 'matches', period: 'month', offset: 0, sort: 'rating', form: null, modal: null };
   let calc = null, bdg = null;
 
   /* ---------- helpers ---------- */
@@ -719,18 +719,21 @@
   }
 
   /* ---------- Me: one player's own numbers on one screen ---------- */
-  // Online it is the signed-in member; on a device without accounts you pick whose numbers to see.
+  // Always the signed-in member: this tab never shows anyone else's numbers.
   function myId() {
-    if (remote) { const m = me() && member(me().memberId); return m ? m.id : null; }
-    return member(ui.viewAs) ? ui.viewAs : null;
+    const m = remote && me() && member(me().memberId);
+    return m ? m.id : null;
   }
 
   function viewMe() {
     const id = myId();
-    const pick = remote ? '' : `<label>${t('Show the numbers of')}<select data-f="viewAs"><option value="">– ${t('choose')} –</option>${db.members
-      .filter((m) => m.active !== false).map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+    // Groups this player belongs to, as chips: tap one to see your numbers there.
+    const groups = myGroups();
+    const pick = groups.length > 1 ? `<div class="me-groups">${groups.map((g) => g.id === me().groupId
+      ? `<span class="grp-chip on">${esc(g.name)}</span>`
+      : `<button class="grp-chip" data-act="switch-group" data-id="${g.id}" data-stay="me">${esc(g.name)}</button>`).join('')}</div>` : '';
     const head = pageHead(`<button class="gear" data-act="tab" data-tab="settings" aria-label="${t('Settings')}">${ICON.gear}</button>`);
-    if (!id) return `${head}${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Pick a player to see their numbers.')}</p></div>`;
+    if (!id) return `${head}${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Personal numbers need the online version with sign-in.')}</p></div>`;
     const m = member(id);
     const range = PB.periodRange(ui.period, periodDate());
     const R = rankData(range);
@@ -1612,7 +1615,10 @@
       db.group.name = name; ui.modal = null; commit(t('Group name saved'));
     },
     'new-group': () => { ui.modal = { type: 'new-group' }; render(); $('#ng-group').focus(); },
-    'switch-group': (el) => { Store.switchGroup(el.dataset.id); },
+    'switch-group': (el) => {
+      if (el.dataset.stay) try { sessionStorage.setItem('kk-open-tab', el.dataset.stay); } catch (_) { /* private mode */ }
+      Store.switchGroup(el.dataset.id);
+    },
     'create-new-group': (el) => {
       const g = $('#ng-group').value.trim(), n = $('#ng-name').value.trim();
       if (!g || !n) { toast(t('Enter a group name and your name')); return; }
@@ -1744,7 +1750,6 @@
       commit();
     }
     else if (f === 'vs') { ui.modal.vs = val; renderModal(); }
-    else if (f === 'viewAs') { ui.viewAs = val; try { localStorage.setItem('kk-view-as', val); } catch (_) { /* private mode */ } render(); }
     else if (d && f.startsWith('d.')) {
       const k = f.slice(2);
       if (k === 'bin') d.bank.bin = val; else if (k === 'account') d.bank.account = val.replace(/\s/g, '');

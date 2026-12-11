@@ -550,3 +550,7 @@ details.elo > :last-child { margin-bottom: 16px; }
 .tabs button.has-av.on .tab-av { background: #dff4a6; }
 .tab-av .av.sm { width: 23px; height: 23px; font-size: 11px; display: flex; }
 .tabs button.has-av.on .tab-av .av { box-shadow: 0 0 0 2px var(--brand); }
+.me-groups { display: flex; gap: 6px; overflow-x: auto; margin: -6px 0 12px; padding-bottom: 2px; scrollbar-width: none; }
+.me-groups::-webkit-scrollbar { display: none; }
+.grp-chip { flex: none; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.grp-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
