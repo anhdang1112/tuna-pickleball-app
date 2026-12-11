@@ -43,7 +43,7 @@ node --test tests/logic.test.js tests/sync.test.js
   Donut (11–0), Dynamic Duo, Regular (10 buổi), Elite (rating ≥1200).
 - Giao diện bằng tiếng Anh; tiền hiển thị dạng `620,000₫`.
 - Chốt buổi: khi đã có trận, có chi phí và mọi người đã trả, admin hoặc người book sân bấm **Chốt buổi**.
-  Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
+  Sau đó danh sách người chơi, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
 - Nhiều nhóm: một tài khoản có thể ở nhiều nhóm (mỗi nhóm có thành viên, buổi, rating, tiền riêng). Bấm tên nhóm ở đầu trang
   (hoặc Settings > Groups) để chuyển nhóm hoặc **+ New group** (người tạo là admin). Vào nhóm người khác bằng link mời.
 - Link mời không cho vào thẳng: người mở link chọn tên (hoặc tên mới) để **xin vào**; admin duyệt / từ chối ở đầu tab Members
@@ -52,6 +52,8 @@ node --test tests/logic.test.js tests/sync.test.js
   (mất quyền vào nhóm, thành inactive, lịch sử trận và tiền giữ nguyên).
 - Icon: mỗi người tự chọn icon (emoji) + màu trong form thành viên (hoặc Settings > My icon & profile);
   lưu ở `members.avatar` dạng `icon|màu`. Chưa chọn thì dùng chữ cái đầu của tên.
+- Tạo buổi: **+ New session** mở form chọn ngày, sân, người đặt sân và **người chơi** (bấm theo thứ tự đến; có nút
+  "Same as last session"). Không còn bước check-in; sửa danh sách ở tab Players của buổi.
 - Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
   thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.
@@ -76,7 +78,7 @@ node --test tests/logic.test.js tests/sync.test.js
 Gói free gửi được vài email đăng nhập mỗi giờ; nhóm đông nên bật Google.
 
 Phân quyền (database tự chặn, app ẩn nút tương ứng):
-- Thành viên: xem tất cả, điểm danh, ghi/sửa trận, đánh dấu đã trả, sửa tên + ngân hàng của mình.
+- Thành viên: xem tất cả, tạo buổi + chọn người chơi, ghi/sửa trận, đánh dấu đã trả, sửa tên + ngân hàng của mình.
 - Admin: thêm thành viên, đặt trình độ, cấp quyền admin, xoá trận, mở lại buổi đã chốt.
 - Chi phí buổi chơi, chốt buổi: admin hoặc người book sân buổi đó.
 

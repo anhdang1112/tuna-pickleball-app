@@ -112,7 +112,7 @@
   function renderModal() {
     const box = $('#modal');
     if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; return; }
-    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup };
+    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup, 'new-session': viewNewSession };
     const prev = box.querySelector('.sheet');
     const keep = prev && !box.hidden && prev.dataset.type === ui.modal.type ? prev.scrollTop : 0;
     box.innerHTML = `<div data-type="${ui.modal.type}" class="sheet ${ui.modal.type === 'record' ? 'page' : ''}">${views[ui.modal.type]()}</div>`;
@@ -230,7 +230,7 @@
   function sessionStatus(s) {
     const total = sessionTotal(s), unpaid = unpaidIds(s).length;
     if (isClosed(s)) return '<span class="pill closed">🔒 Closed</span>';
-    if (!s.attendees.length) return '<span class="pill">No check-ins</span>';
+    if (!s.attendees.length) return '<span class="pill">No players</span>';
     if (!total) return '<span class="pill">No costs yet</span>';
     return unpaid ? `<span class="pill warn">${unpaid} unpaid</span>` : `<span class="pill ok">${ICON.check} All paid</span>`;
   }
@@ -268,14 +268,15 @@
 
   function viewAttendance(s) {
     const present = new Set(s.attendees.map((a) => a.id));
-    const rows = db.members.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((m) => {
-      const a = s.attendees.find((x) => x.id === m.id);
+    // Players in this session first, then everyone else who could be added.
+    const list = db.members.filter((m) => present.has(m.id) || m.active !== false)
+      .sort((a, b) => present.has(b.id) - present.has(a.id) || a.name.localeCompare(b.name, 'vi'));
+    const rows = list.map((m) => {
       if (isClosed(s) && !present.has(m.id)) return '';
       return `<button class="card item check ${present.has(m.id) ? 'on' : ''}" data-act="toggle-att" data-id="${m.id}" ${isClosed(s) ? 'disabled' : ''}>
-        <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span>
-        <small>${a ? 'arrived ' + a.at.slice(11, 16) : ''}</small></button>`;
+        <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span></button>`;
     }).join('');
-    return `${isClosed(s) ? '' : '<p class="muted">Tap to check in. Arrival time sets the queue order.</p>'}${rows || '<p class="muted">No members yet.</p>'}`;
+    return `${isClosed(s) ? '' : `<p class="muted">${s.attendees.length} playing. Tap a name to add or remove someone.</p>`}${rows || '<p class="muted">No members yet.</p>'}`;
   }
 
   function viewMatches(s, ms) {
@@ -298,9 +299,9 @@
         <button class="btn primary block" data-act="record-next">Record this match</button>
       </div>`;
     } else if (s.attendees.length) {
-      queue = `<p class="muted">At least ${need} players must be checked in to build the queue.</p>`;
+      queue = `<p class="muted">Add at least ${need} players on the Players tab to build the queue.</p>`;
     } else {
-      queue = '<p class="muted">Check players in on the Players tab and the app will line up who plays next.</p>';
+      queue = '<p class="muted">Add players on the Players tab and the app will line up who plays next.</p>';
     }
     const list = PB.sortMatches(ms).reverse().map((m, i) => matchRow(m, ms.length - i)).join('');
     return `${queue}<button class="btn block" data-act="record">+ Record result</button>${list}`;
@@ -356,7 +357,7 @@
       <div class="card">${exp}${edit ? `<div class="row wrap">${quick}</div>` : closed ? '' : '<p class="muted small">Only an admin or the court booker can edit costs.</p>'}</div>
       <div class="card summary"><div>Total <b>${PB.formatVnd(total)}</b></div>
         <div>${s.attendees.length} ${s.attendees.length === 1 ? 'player' : 'players'} · each <b>${PB.formatVnd(share)}</b></div></div>
-      ${s.attendees.length ? people : '<p class="muted">Nobody checked in yet.</p>'}
+      ${s.attendees.length ? people : '<p class="muted">No players in this session yet.</p>'}
       ${unpaid.length && !closed ? `<button class="btn block" data-act="copy-remind">Copy payment reminder (${unpaid.length} unpaid)</button>` : ''}`;
   }
 
@@ -897,7 +898,7 @@
       <small class="muted">Colour</small><div class="ap-cols">${colors}</div></div></div>`;
   }
 
-  // Played a match, checked in to a session or booked one: deleting would change past results or costs.
+  // Played a match, played in a session or booked one: deleting would change past results or costs.
   function memberUsed(id) {
     return db.matches.some((x) => x.teamA.includes(id) || x.teamB.includes(id))
       || db.sessions.some((x) => x.bookerId === id || x.attendees.some((a) => a.id === id));
@@ -1021,6 +1022,42 @@
         <button class="btn primary grow" data-act="new-group">+ New group</button></div>`;
   }
 
+  function lastSession() {
+    return db.sessions.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0];
+  }
+
+  // Keep what was typed in the new-session form before it re-renders.
+  function readNewSession() {
+    const d = ui.modal.draft;
+    const v = (id) => { const el = document.getElementById(id); return el ? el.value : null; };
+    if (v('ns-date') != null) d.date = v('ns-date');
+    if (v('ns-venue') != null) d.venue = v('ns-venue');
+    if (v('ns-booker') != null) d.bookerId = v('ns-booker');
+    return d;
+  }
+
+  function viewNewSession() {
+    const d = ui.modal.draft, picked = new Set(d.players), last = lastSession();
+    const people = db.members.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    const chips = people.map((m) => `<button class="ns-p ${picked.has(m.id) ? 'on' : ''}" data-act="ns-player" data-id="${m.id}">
+      ${avatar(m.id, 'sm')}<span>${esc(m.name)}</span>${picked.has(m.id) ? `<i>${d.players.indexOf(m.id) + 1}</i>` : ''}</button>`).join('');
+    const opts = db.members.filter((m) => m.active !== false || m.id === d.bookerId)
+      .map((m) => `<option value="${m.id}" ${m.id === d.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+    return `<h2>New session</h2>
+      <div class="row wrap">
+        <label class="grow">Date<input id="ns-date" type="date" value="${esc(d.date)}"></label>
+        <label class="grow">Venue<input id="ns-venue" value="${esc(d.venue)}" placeholder="e.g. Cau Giay Court"></label>
+      </div>
+      <label>Court booker (receives payment)<select id="ns-booker"><option value="">– choose later –</option>${opts}</select></label>
+      <div class="ns-head"><b>Players (${d.players.length})</b>
+        <span>${last && last.attendees.length ? '<button class="link" data-act="ns-same">Same as last session</button>' : ''}
+        ${d.players.length ? ' · <button class="link" data-act="ns-clear">Clear</button>' : ''}</span></div>
+      <div class="ns-list">${chips || '<p class="muted">Add members first on the Members tab.</p>'}</div>
+      <p class="muted small">Tap in the order people arrive – the number decides who waits longest for the first games.</p>
+      <div class="row"><button class="btn grow" data-act="close">Cancel</button>
+        <button class="btn primary grow" data-act="create-session">Create session${d.players.length ? ` · ${d.players.length} players` : ''}</button></div>`;
+  }
+
   function viewNewGroup() {
     const mine = member(me().memberId);
     return `<h2>New group</h2>
@@ -1092,13 +1129,36 @@
     tab: (el) => { ui.tab = el.dataset.tab; ui.modal = null; render(); },
     back: () => { ui.sessionId = null; render(); },
     sub: (el) => { ui.sub = el.dataset.v; render(); },
+    // New session: pick date, venue, booker and the players in one form.
     'new-session': () => {
-      const last = db.sessions.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-      const s = { id: Store.uid(), date: today(), venue: last ? last.venue : '', outdoor: false, bookerId: last ? last.bookerId : '',
-        attendees: [], expenses: [], paid: {} };
+      const last = lastSession();
+      ui.modal = { type: 'new-session', draft: { date: today(), venue: last ? last.venue : '', bookerId: last ? last.bookerId : '', players: [] } };
+      render();
+    },
+    'ns-player': (el) => {
+      const d = readNewSession(), i = d.players.indexOf(el.dataset.id);
+      if (i >= 0) d.players.splice(i, 1); else d.players.push(el.dataset.id);
+      renderModal();
+    },
+    'ns-same': () => {
+      const d = readNewSession(), last = lastSession();
+      if (last) d.players = last.attendees.map((a) => a.id).filter((id) => { const m = member(id); return m && m.active !== false; });
+      renderModal();
+    },
+    'ns-clear': () => { readNewSession().players = []; renderModal(); },
+    'create-session': () => {
+      const d = readNewSession();
+      if (!d.date) { toast('Pick a date'); return; }
+      if (!d.players.length && !confirm('No players picked. Create the session anyway? You can add them later on the Players tab.')) return;
+      // Pick order sets the queue tie-break (earlier = waits longer), one second apart.
+      const t0 = new Date();
+      const at = (i) => { const x = new Date(t0.getTime() + i * 1000); return `${d.date}T${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}`; };
+      const s = { id: Store.uid(), date: d.date, venue: d.venue.trim(), outdoor: false, bookerId: d.bookerId,
+        attendees: d.players.map((id, i) => ({ id, at: at(i) })), expenses: [], paid: {} };
       // Only an admin or the booker may add costs (database rule), so only they get the empty "Court fee" line.
       if (!remote || canMoney(s)) s.expenses.push({ id: Store.uid(), label: 'Court fee', amount: 0 });
-      db.sessions.push(s); ui.sessionId = s.id; ui.sub = 'people'; commit();
+      db.sessions.push(s); ui.sessionId = s.id; ui.sub = s.attendees.length ? 'matches' : 'people'; ui.modal = null;
+      commit('Session created');
     },
     'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
     'close-session': () => {
@@ -1156,7 +1216,7 @@
     suggest: () => {
       const f = ui.form, s = session(f.sessionId);
       const next = PB.suggestNext(s.attendees, sessionMatches(s.id), calc.rating, f.format);
-      if (!next) { toast('Not enough players checked in'); return; }
+      if (!next) { toast('Not enough players in this session'); return; }
       f.A = next.teamA.slice(); f.B = next.teamB.slice(); f.active = null; renderModal();
     },
     keep: () => {
