@@ -196,3 +196,5 @@ grant execute on function is_member(uuid), is_admin(uuid), is_booker(uuid),
 
 -- ---------- Live updates: other phones refresh when someone records a match ----------
 alter publication supabase_realtime add table groups, members, sessions, session_attendees, expenses, matches, match_players;
+
+-- Next: run 002_session_close.sql (closing a session locks it).

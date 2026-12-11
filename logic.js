@@ -5,14 +5,16 @@
 
   const START_RATING = { weak: 900, mid: 1000, good: 1100 };
   const LEVEL_LABEL = { weak: 'Yếu', mid: 'Trung bình', good: 'Khá' };
-  const DEFAULT_SETTINGS = {
+  // Elo rules are fixed for every group (not editable), so ratings never change because someone
+  // tweaked a setting. The Settings screen only explains them.
+  const ELO = Object.freeze({
     k: 32,            // K for established players
     kNew: 40,         // K while a player has fewer than newGames matches
     newGames: 10,
     marginBonus: true, // scale the change by score margin (11-2 ~ x1.5, 11-9 x1)
     hideUntil: 5,      // keep new players out of the ranking until this many matches
-    gameTo: 11,
-  };
+  });
+  const DEFAULT_SETTINGS = Object.assign({ gameTo: 11 }, ELO);
 
   /* ---------- Elo ---------- */
 
@@ -37,10 +39,12 @@
 
   // Replays every match in time order from each member's starting rating.
   // Recomputing everything keeps edits and deletions of old matches correct.
-  function computeRatings(members, matches, settings) {
-    const s = Object.assign({}, DEFAULT_SETTINGS, settings || {});
+  // opts is only for tests that need other constants; the app always uses ELO.
+  function computeRatings(members, matches, opts) {
+    const s = Object.assign({}, ELO, opts && opts.eloOverride);
     const rating = {}, games = {}, wins = {}, history = {}, streak = {};
     const deltas = {}; // matchId -> { memberId: delta }
+    const chance = {}; // matchId -> the winners' chance before the match (0..1)
     members.forEach((m) => {
       rating[m.id] = START_RATING[m.level] || 1000;
       games[m.id] = 0; wins[m.id] = 0; streak[m.id] = 0;
@@ -51,6 +55,7 @@
       if (ids.some((id) => !(id in rating)) || !mt.winner) return;
       const eA = expected(avg(mt.teamA.map((id) => rating[id])), avg(mt.teamB.map((id) => rating[id])));
       const base = (mt.winner === 'A' ? 1 : 0) - eA; // > 0 means team A gains
+      chance[mt.id] = mt.winner === 'A' ? eA : 1 - eA;
       const mult = s.marginBonus ? marginMultiplier(mt.scoreA, mt.scoreB) : 1;
       const d = {};
       ids.forEach((id) => {
@@ -68,7 +73,7 @@
       });
       deltas[mt.id] = d;
     });
-    return { rating, games, wins, streak, history, deltas };
+    return { rating, games, wins, streak, history, deltas, chance };
   }
 
   function sortMatches(matches) {
@@ -294,6 +299,106 @@
     return rows;
   }
 
+  /* ---------- Badges ---------- */
+
+  // Every badge anyone can earn. need: how many times to earn it (shown as progress when locked).
+  const BADGES = [
+    { key: 'debut', icon: '🎾', name: 'Ra sân', desc: 'Chơi trận đầu tiên' },
+    { key: 'g10', icon: '🏃', name: 'Chăm chỉ', desc: 'Chơi 10 trận', need: 10 },
+    { key: 'g50', icon: '🏋️', name: 'Cày trận', desc: 'Chơi 50 trận', need: 50 },
+    { key: 'g100', icon: '💯', name: 'Trăm trận', desc: 'Chơi 100 trận', need: 100 },
+    { key: 's3', icon: '🔥', name: 'Nóng tay', desc: 'Thắng 3 trận liền', need: 3 },
+    { key: 's5', icon: '☄️', name: 'Không thể cản', desc: 'Thắng 5 trận liền', need: 5 },
+    { key: 'king', icon: '👑', name: 'Kitchen King', desc: 'Đứng nhất một buổi chơi (từ 3 trận)' },
+    { key: 'perfect', icon: '🛡️', name: 'Bất bại', desc: 'Thắng hết các trận trong một buổi (từ 3 trận)' },
+    { key: 'upset', icon: '🎯', name: 'Lật kèo', desc: 'Thắng khi Elo chỉ cho đội mình dưới 35% cơ hội' },
+    { key: 'donut', icon: '🍩', name: 'Bánh donut', desc: 'Thắng mà đối thủ không ghi được điểm nào' },
+    { key: 'duo', icon: '🤝', name: 'Cạ cứng', desc: 'Chơi 10 trận cùng một đồng đội', need: 10 },
+    { key: 'regular', icon: '📅', name: 'Chuyên cần', desc: 'Có mặt 10 buổi', need: 10 },
+    { key: 'r1200', icon: '💎', name: 'Cao thủ', desc: 'Rating chạm 1200', need: 1200 },
+  ];
+
+  // Badges per member: { [memberId]: { [key]: { count, at, sessionId } } } where at/sessionId tell
+  // when it was first earned. progress: { [memberId]: { [key]: number } } for locked badges.
+  // calc: computeRatings() result (for upset chances and rating history).
+  function badges(members, matches, sessions, calc) {
+    const out = {}, progress = {};
+    const ids = new Set(members.map((m) => m.id));
+    members.forEach((m) => { out[m.id] = {}; progress[m.id] = {}; });
+    const give = (id, key, at, sessionId) => {
+      if (!ids.has(id)) return;
+      const b = out[id][key];
+      if (b) b.count++; else out[id][key] = { count: 1, at, sessionId: sessionId || null };
+    };
+    const best = (id, key, v) => { if (ids.has(id)) progress[id][key] = Math.max(progress[id][key] || 0, v); };
+    const games = {}, streak = {}, partner = {};
+    const sessionDate = {};
+    (sessions || []).forEach((s) => { sessionDate[s.id] = s.date; });
+
+    sortMatches(matches).forEach((mt) => {
+      if (!mt.winner) return;
+      const all = mt.teamA.concat(mt.teamB);
+      const winners = mt.winner === 'A' ? mt.teamA : mt.teamB;
+      const loserScore = mt.winner === 'A' ? mt.scoreB : mt.scoreA;
+      const chance = calc && calc.chance ? calc.chance[mt.id] : null;
+      all.forEach((id) => {
+        const won = winners.includes(id);
+        games[id] = (games[id] || 0) + 1;
+        streak[id] = won ? Math.max(streak[id] || 0, 0) + 1 : 0;
+        if (games[id] === 1) give(id, 'debut', mt.playedAt, mt.sessionId);
+        [[10, 'g10'], [50, 'g50'], [100, 'g100']].forEach(([n, k]) => { if (games[id] === n) give(id, k, mt.playedAt, mt.sessionId); best(id, k, games[id]); });
+        if (streak[id] === 3) give(id, 's3', mt.playedAt, mt.sessionId);
+        if (streak[id] === 5) give(id, 's5', mt.playedAt, mt.sessionId);
+        best(id, 's3', streak[id]); best(id, 's5', streak[id]);
+        if (won && chance != null && chance < 0.35) give(id, 'upset', mt.playedAt, mt.sessionId);
+        if (won && hasScore(mt.scoreA, mt.scoreB) && loserScore === 0) give(id, 'donut', mt.playedAt, mt.sessionId);
+      });
+      [mt.teamA, mt.teamB].forEach((team) => {
+        if (team.length !== 2) return;
+        team.forEach((id) => {
+          const other = team.find((x) => x !== id);
+          const p = partner[id] = partner[id] || {};
+          p[other] = (p[other] || 0) + 1;
+          if (p[other] === 10) give(id, 'duo', mt.playedAt, mt.sessionId);
+          best(id, 'duo', p[other]);
+        });
+      });
+    });
+
+    // Ratings: first time reaching 1200.
+    if (calc && calc.history) {
+      Object.keys(calc.history).forEach((id) => {
+        const hit = calc.history[id].find((h) => h.rating >= 1200);
+        const top = calc.history[id].reduce((t, h) => Math.max(t, h.rating), 0);
+        if (hit) {
+          const mt = matches.find((x) => x.id === hit.matchId);
+          give(id, 'r1200', hit.at, mt && mt.sessionId);
+        }
+        best(id, 'r1200', Math.round(top));
+      });
+    }
+
+    // Per session: winner of the day, unbeaten days, attendance.
+    const seen = {};
+    (sessions || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach((s) => {
+      const ms = matches.filter((mt) => mt.sessionId === s.id && mt.winner);
+      const rows = sessionStandings(members, ms, {});
+      rows.forEach((r) => {
+        if (r.games < 3) return;
+        if (r.place === 1) give(r.id, 'king', s.date, s.id);
+        if (r.losses === 0) give(r.id, 'perfect', s.date, s.id);
+      });
+      const present = new Set((s.attendees || []).map((a) => a.id));
+      ms.forEach((mt) => mt.teamA.concat(mt.teamB).forEach((id) => present.add(id)));
+      present.forEach((id) => {
+        seen[id] = (seen[id] || 0) + 1;
+        if (seen[id] === 10) give(id, 'regular', s.date, s.id);
+        best(id, 'regular', seen[id]);
+      });
+    });
+    return { earned: out, progress };
+  }
+
   /* ---------- Money ---------- */
 
   // Equal split, rounded up to the next 1,000 VND so the booker never ends up short.
@@ -330,7 +435,7 @@
   ];
 
   const api = {
-    START_RATING, LEVEL_LABEL, DEFAULT_SETTINGS, BANKS,
+    START_RATING, LEVEL_LABEL, ELO, DEFAULT_SETTINGS, BANKS, BADGES, badges,
     expected, marginMultiplier, computeRatings, sortMatches,
     winnerFromScore, checkScore, hasScore,
     queueOrder, balanceTeams, suggestNext,

@@ -1,7 +1,9 @@
-# Pickleball nhóm
+# Kitchen King
 
-App web (PWA) cho nhóm chơi pickleball: điểm danh, hàng chờ xoay vòng, ghi kết quả, rating Elo,
-thống kê (số trận, thắng–thua, % thắng, chuỗi, cặp ăn ý, khắc tinh, đối đầu), chia tiền sân + mã VietQR.
+App web (PWA) cho nhóm chơi pickleball – https://tuna-pickleball-app.vercel.app
+
+Điểm danh, hàng chờ xoay vòng, ghi kết quả, rating Elo,
+thống kê (số trận, thắng–thua, % thắng, chuỗi, cặp ăn ý, khắc tinh, đối đầu), chia tiền sân + mã VietQR, huy hiệu, chốt buổi và ảnh tổng kết để gửi nhóm.
 
 Không cần build: HTML + JS thuần.
 
@@ -13,6 +15,7 @@ Không cần build: HTML + JS thuần.
 | `sync.js` | Chuyển dữ liệu app ⇄ bảng Supabase, tìm dòng thay đổi |
 | `app.js` | Các màn hình |
 | `supabase/schema.sql` | Bảng, phân quyền, hàm tạo nhóm / link mời, realtime |
+| `supabase/002_session_close.sql` | Chốt buổi: khoá buổi đã chốt ngay trong database |
 | `tests/` | Test cho `logic.js` và `sync.js` |
 
 ## Chạy thử trên máy
@@ -30,10 +33,16 @@ node --test tests/logic.test.js tests/sync.test.js
 
 ## Cách tính
 
-- Elo: bắt đầu 900 / 1000 / 1100 theo trình (Yếu / Trung bình / Khá). Rating đội = trung bình 2 người.
+- Elo (cố định trong `PB.ELO`, không chỉnh trong app; Cài đặt chỉ hiện cách tính): bắt đầu 900 / 1000 / 1100 theo trình (Yếu / Trung bình / Khá). Rating đội = trung bình 2 người.
   K = 32, 10 trận đầu K = 40. Thắng đậm được nhân thêm tới ×1.5 (11–2), sát nút ×1 (11–9), không nhập tỉ số ×1.
   Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
 - Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 5 trận.
+- Huy hiệu (13 loại, `PB.BADGES`) tính lại từ lịch sử trận: Ra sân, 10/50/100 trận, chuỗi 3/5 trận thắng,
+  Kitchen King (nhất buổi, ≥3 trận), Bất bại, Lật kèo (thắng khi cơ hội <35%), Bánh donut (11–0), Cạ cứng,
+  Chuyên cần (10 buổi), Cao thủ (rating ≥1200).
+- Chốt buổi: khi đã có trận, có chi phí và mọi người đã trả, admin hoặc người book sân bấm **Chốt buổi**.
+  Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
+- Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.
 - Hàng chờ: ai ít trận nhất trong buổi lên trước, bằng nhau thì ai chờ lâu hơn (giờ đến hoặc giờ kết thúc trận gần nhất).
   4 người được chia đội sao cho chênh rating ít nhất, tránh lặp lại cặp của trận trước.
 - Tiền: tổng chi phí ÷ số người có mặt, làm tròn lên 1.000đ. QR chuyển cho người book sân, nội dung `PICK dd-mm Tên`.
@@ -43,7 +52,7 @@ node --test tests/logic.test.js tests/sync.test.js
 Để trống `config.js` thì app lưu trong máy. Điền vào thì app chuyển sang đăng nhập + dữ liệu chung.
 
 1. Vào supabase.com, đăng ký, bấm **New project** (Region: Singapore). Mật khẩu database tự giữ, app không cần.
-2. **SQL Editor** > New query > dán toàn bộ `supabase/schema.sql` > **Run**.
+2. **SQL Editor** > New query > dán toàn bộ `supabase/schema.sql` > **Run**, rồi làm tiếp như vậy với `supabase/002_session_close.sql`.
 3. **Authentication > URL Configuration**: Site URL `http://localhost:8790`; Redirect URLs thêm `http://localhost:8790/**`
    (sau khi deploy thêm cả link Vercel).
 4. **Project Settings > API**: copy *Project URL* và khoá *anon / publishable* vào `config.js`.
@@ -56,10 +65,9 @@ Gói free gửi được vài email đăng nhập mỗi giờ; nhóm đông nên
 
 Phân quyền (database tự chặn, app ẩn nút tương ứng):
 - Thành viên: xem tất cả, điểm danh, ghi/sửa trận, đánh dấu đã trả, sửa tên + ngân hàng của mình.
-- Admin: thêm thành viên, đặt trình độ, cấp quyền admin, xoá trận, đổi cách tính Elo.
-- Chi phí buổi chơi: admin hoặc người book sân buổi đó.
+- Admin: thêm thành viên, đặt trình độ, cấp quyền admin, xoá trận, mở lại buổi đã chốt.
+- Chi phí buổi chơi, chốt buổi: admin hoặc người book sân buổi đó.
 
-## Việc tiếp theo
+## Deploy
 
-1. Đưa code lên GitHub, deploy Vercel.
-2. Thêm: bảng điểm trực tiếp, huy hiệu, ảnh kết quả để chia sẻ, King of the court.
+Push lên `main` là Vercel tự deploy. Supabase > Authentication > URL Configuration cần có link Vercel và `http://localhost:8790/**`.

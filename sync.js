@@ -29,7 +29,8 @@
       bank_name: (m.bank && m.bank.name) || null, active: m.active !== false,
     }));
     db.sessions.forEach((s) => {
-      put('sessions', { id: s.id, group_id: gid, play_date: s.date, venue: s.venue || null, outdoor: !!s.outdoor, booker_id: s.bookerId || null });
+      put('sessions', { id: s.id, group_id: gid, play_date: s.date, venue: s.venue || null, outdoor: !!s.outdoor, booker_id: s.bookerId || null,
+        closed_at: s.closedAt || null, closed_by: s.closedBy || null });
       s.attendees.forEach((a) => put('session_attendees', {
         session_id: s.id, member_id: a.id, group_id: gid, arrived_at: a.at, paid_at: (s.paid && s.paid[a.id]) || null,
       }));
@@ -65,7 +66,7 @@
     const bySession = {};
     r.sessions.slice().sort(byCreated).forEach((x) => {
       const s = { id: x.id, date: x.play_date, venue: x.venue || '', outdoor: !!x.outdoor, bookerId: x.booker_id || '',
-        attendees: [], expenses: [], paid: {} };
+        closedAt: x.closed_at || null, closedBy: x.closed_by || null, attendees: [], expenses: [], paid: {} };
       bySession[x.id] = s; db.sessions.push(s);
     });
     r.session_attendees.slice().sort((a, b) => cmp(a.arrived_at, b.arrived_at)).forEach((a) => {

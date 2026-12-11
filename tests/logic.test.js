@@ -12,7 +12,7 @@ test('expected score matches the worked example (avg 1050 vs 950 ~ 64%)', () => 
 test('doubles: both teammates move the same amount, zero-sum when K is equal', () => {
   const members = [mem('a'), mem('b'), mem('c'), mem('d')];
   const m = { id: 'm1', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '2026-12-01T10:00' };
-  const r = PB.computeRatings(members, [m], { marginBonus: false });
+  const r = PB.computeRatings(members, [m], { eloOverride: { marginBonus: false } });
   assert.equal(r.deltas.m1.a, r.deltas.m1.b);
   assert.equal(r.deltas.m1.a, -r.deltas.m1.c);
   assert.equal(r.deltas.m1.a, 20); // equal teams, new players: K 40 x 0.5
@@ -21,7 +21,7 @@ test('doubles: both teammates move the same amount, zero-sum when K is equal', (
 test('favourite winning gains less than an upset (K=32 example from the notes)', () => {
   const members = [mem('a', 'good'), mem('b'), mem('c', 'weak'), mem('d', 'weak')];
   // start 1100+1000 vs 900+900 -> avg 1050 vs 900; use settings where everybody is established
-  const s = { newGames: 0, marginBonus: false };
+  const s = { eloOverride: { newGames: 0, marginBonus: false } };
   const fav = PB.computeRatings(members, [{ id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '1' }], s);
   const upset = PB.computeRatings(members, [{ id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'B', playedAt: '1' }], s);
   assert.ok(fav.deltas.x.a > 0 && fav.deltas.x.a < Math.abs(upset.deltas.x.a));
@@ -165,4 +165,27 @@ test('session standings: win rate, then wins, then point difference; ties share 
   assert.deepEqual([s[1].wins, s[1].pointDiff], [2, 6]);
   assert.deepEqual(s.map((r) => r.place), [1, 1, 3, 4]); // a and b level on win rate, wins and points
   assert.deepEqual(s.map((r) => r.tied), [true, true, false, false]);
+});
+
+test('Elo constants are fixed and frozen', () => {
+  assert.ok(Object.isFrozen(PB.ELO));
+  assert.deepEqual({ ...PB.ELO }, { k: 32, kNew: 40, newGames: 10, marginBonus: true, hideUntil: 5 });
+});
+
+test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
+  const members = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id, level: 'mid', active: true }));
+  const sessions = [{ id: 's', date: '2026-12-01', attendees: members.map((m) => ({ id: m.id })) }];
+  const mk = (i, A, B, sa, sb) => ({ id: 'm' + i, sessionId: 's', teamA: A, teamB: B, scoreA: sa, scoreB: sb, winner: sa > sb ? 'A' : 'B', playedAt: `2026-12-01T08:0${i}:00` });
+  const matches = [mk(1, ['a', 'b'], ['c', 'd'], 11, 0), mk(2, ['a', 'c'], ['b', 'd'], 11, 5), mk(3, ['a', 'd'], ['b', 'c'], 11, 9)];
+  const calc = PB.computeRatings(members, matches);
+  const { earned, progress } = PB.badges(members, matches, sessions, calc);
+  assert.ok(earned.a.debut && earned.d.debut);
+  assert.ok(earned.a.s3, 'a won 3 in a row');
+  assert.ok(!earned.b.s3);
+  assert.ok(earned.a.donut && earned.b.donut && !earned.c.donut);
+  assert.ok(earned.a.king, 'a topped the day');
+  assert.ok(earned.a.perfect, 'a won every game');
+  assert.ok(!earned.b.king);
+  assert.equal(progress.a.g10, 3);
+  assert.equal(PB.BADGES.length, 13);
 });

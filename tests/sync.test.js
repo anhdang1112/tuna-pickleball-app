@@ -54,3 +54,17 @@ test('diff finds inserts, updates and deletes', () => {
   assert.equal(d.deletes.session_attendees[0].member_id, 'b');
   assert.ok(!d.updates.groups);
 });
+
+test('closing a session survives a round trip and shows up as a session update', () => {
+  const rows = serverRows();
+  rows.sessions[0].closed_at = '2026-11-28T10:00:00Z';
+  rows.sessions[0].closed_by = 'a';
+  const db = Sync.hydrate(rows, {});
+  assert.equal(db.sessions[0].closedAt, '2026-11-28T10:00:00Z');
+  assert.equal(db.sessions[0].closedBy, 'a');
+  const before = Sync.flatten(db);
+  db.sessions[0].closedAt = null; db.sessions[0].closedBy = null; // admin reopens
+  const d = Sync.diff(before, Sync.flatten(db));
+  assert.equal(d.updates.sessions.length, 1);
+  assert.equal(d.updates.sessions[0].closed_at, null);
+});

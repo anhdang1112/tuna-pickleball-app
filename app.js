@@ -16,7 +16,7 @@
   let gate = { state: 'loading' }; // login / nogroup / join / error screens before the app itself
   const remote = Store.mode === 'remote';
   const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', sort: 'rating', form: null, modal: null };
-  let calc = null;
+  let calc = null, bdg = null;
 
   /* ---------- helpers ---------- */
   const member = (id) => db.members.find((m) => m.id === id);
@@ -31,6 +31,10 @@
   const isMe = (id) => !!(me() && me().memberId === id);
   const canMoney = (s) => isAdmin() || isMe(s.bookerId);
   const canEditMember = (m) => isAdmin() || isMe(m.id);
+  // A closed session ("đã chốt") is read-only for everyone; the database enforces it too.
+  const isClosed = (s) => !!(s && s.closedAt);
+  const canClose = (s) => isAdmin() || isMe(s.bookerId);
+  const openSession = () => { const s = ui.sessionId && session(ui.sessionId); return s && !isClosed(s) ? s : null; };
 
   // Line icons (stroke follows the text colour).
   const svg = (d, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -75,9 +79,10 @@
   function render() {
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#me-btn').hidden = true; $('#view').innerHTML = viewGate(); renderModal(); return; }
-    calc = PB.computeRatings(db.members, db.matches, db.settings);
+    calc = PB.computeRatings(db.members, db.matches);
+    bdg = PB.badges(db.members, db.matches, db.sessions, calc);
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
-    document.title = db.group.name + ' · Pickleball';
+    document.title = db.group.name + ' · Kitchen King';
     const mine = me() && member(me().memberId);
     $('#me-btn').hidden = false;
     $('#me-btn').innerHTML = mine ? avatar(mine.id) : '<span class="av">⚙</span>';
@@ -89,7 +94,7 @@
   function renderModal() {
     const box = $('#modal');
     if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; return; }
-    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer };
+    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare };
     const prev = box.querySelector('.sheet');
     const keep = prev && !box.hidden && prev.dataset.type === ui.modal.type ? prev.scrollTop : 0;
     box.innerHTML = `<div data-type="${ui.modal.type}" class="sheet ${ui.modal.type === 'record' ? 'page' : ''}">${views[ui.modal.type]()}</div>`;
@@ -103,15 +108,62 @@
     if (!s) return viewSessionList();
     const ms = sessionMatches(s.id);
     const sub = (k, label) => `<button class="seg ${ui.sub === k ? 'on' : ''}" data-act="sub" data-v="${k}">${label}</button>`;
-    const body = ui.sub === 'people' ? viewAttendance(s) : ui.sub === 'money' ? viewMoney(s) : ui.sub === 'rank' ? viewSessionRank(s, ms) : viewMatches(s, ms);
+    const body = ui.sub === 'people' ? viewAttendance(s) : ui.sub === 'money' ? viewMoney(s) : ui.sub === 'rank' ? viewSummary(s, ms) : viewMatches(s, ms);
+    const closed = isClosed(s), dis = closed ? 'disabled' : '';
+    const lock = closed ? `<div class="card locked">
+        <span class="lock-ic">🔒</span><div class="grow"><b>Đã chốt buổi</b>
+        <small>${ddmm(s.closedAt.slice(0, 10)).slice(0, 5)} ${new Date(s.closedAt).toTimeString().slice(0, 5)}${s.closedBy ? ' · ' + esc(nameOf(s.closedBy)) : ''} · không sửa được nữa</small></div>
+        ${isAdmin() ? '<button class="btn small" data-act="reopen">Mở lại</button>' : ''}</div>` : '';
     return `
       <button class="link" data-act="back">‹ Tất cả buổi chơi</button>
+      ${lock}
       <div class="card row wrap">
-        <label class="grow">Ngày<input type="date" data-f="s.date" value="${esc(s.date)}"></label>
-        <label class="grow">Sân<input data-f="s.venue" value="${esc(s.venue)}" placeholder="vd Sân Cầu Giấy"></label>
+        <label class="grow">Ngày<input type="date" data-f="s.date" value="${esc(s.date)}" ${dis}></label>
+        <label class="grow">Sân<input data-f="s.venue" value="${esc(s.venue)}" placeholder="vd Sân Cầu Giấy" ${dis}></label>
       </div>
-      <div class="segs seg-group sub4">${sub('people', `Có mặt (${s.attendees.length})`)}${sub('matches', `Trận (${ms.length})`)}${sub('rank', 'Xếp hạng')}${sub('money', 'Chi phí')}</div>
+      <div class="segs seg-group sub4">${sub('people', `Có mặt (${s.attendees.length})`)}${sub('matches', `Trận (${ms.length})`)}${sub('rank', 'Tổng kết')}${sub('money', 'Chi phí')}</div>
       ${body}`;
+  }
+
+  // What must be true before a session can be closed.
+  function closeChecks(s, ms) {
+    const total = sessionTotal(s), unpaid = unpaidIds(s);
+    return [
+      { ok: ms.length > 0, label: ms.length ? `Đã ghi ${ms.length} trận` : 'Chưa ghi trận nào' },
+      { ok: total > 0, label: total ? `Chi phí ${PB.formatVnd(total)}` : 'Chưa nhập chi phí' },
+      { ok: !!total && !unpaid.length, label: !total ? 'Chưa tính được tiền mỗi người' : unpaid.length ? `${unpaid.length} người chưa trả: ${unpaid.map((id) => esc(nameOf(id))).join(', ')}` : 'Mọi người đã trả tiền' },
+    ];
+  }
+
+  // Badges first earned in this session: [{ id, badge }]
+  function newBadges(s) {
+    const out = [];
+    db.members.forEach((m) => PB.BADGES.forEach((b) => {
+      const e = bdg.earned[m.id][b.key];
+      if (e && e.sessionId === s.id) out.push({ id: m.id, badge: b });
+    }));
+    return out;
+  }
+
+  function viewSummary(s, ms) {
+    const total = sessionTotal(s), people = s.attendees.length;
+    const stat = (label, v) => `<div><small>${label}</small><b>${v}</b></div>`;
+    const head = `<div class="card sum">
+      <div class="sum-stats">${stat('Trận', ms.length)}${stat('Người', people)}${stat('Tổng tiền', total ? PB.formatVnd(total) : '–')}${stat('Mỗi người', total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–')}</div>
+      ${ms.length ? '<button class="btn block share-btn" data-act="share">📸 Ảnh tổng kết để gửi nhóm</button>' : ''}</div>`;
+    const nb = newBadges(s);
+    const badges = nb.length ? `<section><h2 class="sec">Huy hiệu mới trong buổi</h2><div class="nb">${nb.map((x) =>
+      `<button class="nb-item" data-act="player" data-id="${x.id}"><span class="nb-ic">${x.badge.icon}</span><span><b>${esc(x.badge.name)}</b><small>${esc(nameOf(x.id))}</small></span></button>`).join('')}</div></section>` : '';
+    let close = '';
+    if (!isClosed(s)) {
+      const checks = closeChecks(s, ms), ready = checks.every((c) => c.ok);
+      close = `<section class="card close-box"><h3>Chốt buổi</h3>
+        <p class="muted small">Chốt xong thì tỉ số, điểm danh và tiền của buổi này được khoá lại, không ai sửa được nữa${isAdmin() ? ' (admin vẫn mở lại được nếu lỡ tay)' : ''}.</p>
+        <ul class="checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '•'} ${c.label}</li>`).join('')}</ul>
+        ${canClose(s) ? `<button class="btn primary block" data-act="close-session" ${ready ? '' : 'disabled'}>🔒 Chốt buổi</button>`
+          : '<p class="muted small">Admin hoặc người book sân sẽ chốt buổi.</p>'}</section>`;
+    }
+    return `${head}<h2 class="sec">Xếp hạng trong buổi</h2>${viewSessionRank(s, ms)}${badges}${close}`;
   }
 
   // Top-3 stage. items in rank order: { id, place, tied, value, sub, extra }. Shown 2 - 1 - 3.
@@ -152,6 +204,7 @@
 
   function sessionStatus(s) {
     const total = sessionTotal(s), unpaid = unpaidIds(s).length;
+    if (isClosed(s)) return '<span class="pill closed">🔒 Đã chốt</span>';
     if (!s.attendees.length) return '<span class="pill">Chưa điểm danh</span>';
     if (!total) return '<span class="pill">Chưa nhập chi phí</span>';
     return unpaid ? `<span class="pill warn">${unpaid} chưa trả</span>` : `<span class="pill ok">${ICON.check} Đã thu đủ</span>`;
@@ -164,7 +217,7 @@
     const meta = (s) => `${s.attendees.length} người · ${sessionMatches(s.id).length} trận`;
     const heroCard = hero ? `<section><h2 class="sec">Hôm nay</h2>
       <button class="hero" data-act="open-session" data-id="${hero.id}">
-        <div class="hero-top"><b>${weekday(hero.date)} ${ddmm(hero.date).slice(0, 5)}</b><span class="live">● Đang chơi</span></div>
+        <div class="hero-top"><b>${weekday(hero.date)} ${ddmm(hero.date).slice(0, 5)}</b>${isClosed(hero) ? '' : '<span class="live">● Đang chơi</span>'}</div>
         <div class="hero-meta">${ICON.pin} ${esc(hero.venue || 'Chưa nhập sân')}</div>
         <div class="hero-meta">${ICON.people} ${meta(hero)}</div>
         ${sessionTotal(hero) ? `<div class="hero-money">${PB.formatVnd(sessionTotal(hero))}</div>` : '<div class="hero-gap"></div>'}
@@ -192,17 +245,21 @@
     const present = new Set(s.attendees.map((a) => a.id));
     const rows = db.members.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'vi')).map((m) => {
       const a = s.attendees.find((x) => x.id === m.id);
-      return `<button class="card item check ${present.has(m.id) ? 'on' : ''}" data-act="toggle-att" data-id="${m.id}">
+      if (isClosed(s) && !present.has(m.id)) return '';
+      return `<button class="card item check ${present.has(m.id) ? 'on' : ''}" data-act="toggle-att" data-id="${m.id}" ${isClosed(s) ? 'disabled' : ''}>
         <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span>
         <small>${a ? 'đến lúc ' + a.at.slice(11, 16) : ''}</small></button>`;
     }).join('');
-    return `<p class="muted">Bấm để điểm danh. Giờ đến dùng để xếp hàng chờ.</p>${rows || '<p class="muted">Chưa có thành viên.</p>'}`;
+    return `${isClosed(s) ? '' : '<p class="muted">Bấm để điểm danh. Giờ đến dùng để xếp hàng chờ.</p>'}${rows || '<p class="muted">Chưa có thành viên.</p>'}`;
   }
 
   function viewMatches(s, ms) {
     const fmt = db.settings.lastFormat || 'doubles';
     const need = fmt === 'singles' ? 2 : 4;
     let queue = '';
+    if (isClosed(s)) {
+      return PB.sortMatches(ms).reverse().map((m, i) => matchRow(m, ms.length - i, true)).join('') || '<p class="muted center">Buổi này không có trận nào.</p>';
+    }
     if (s.attendees.length >= need) {
       const next = PB.suggestNext(s.attendees, ms, calc.rating, fmt);
       const order = PB.queueOrder(s.attendees, ms);
@@ -224,7 +281,7 @@
     return `${queue}<button class="btn block" data-act="record">+ Ghi kết quả</button>${list}`;
   }
 
-  function matchRow(m, no) {
+  function matchRow(m, no, readOnly) {
     const d = calc.deltas[m.id] || {};
     const scored = PB.hasScore(m.scoreA, m.scoreB);
     const side = (team, key) => `<div class="m-side m-${key} ${m.winner === key ? 'win' : ''}">
@@ -234,9 +291,10 @@
     const score = scored
       ? `<span class="${m.winner === 'A' ? 'w' : ''}">${m.scoreA}</span><i>:</i><span class="${m.winner === 'B' ? 'w' : ''}">${m.scoreB}</span>`
       : '<span class="na">–</span>';
-    return `<button class="card match" data-act="edit-match" data-id="${m.id}">
+    const tag = readOnly ? 'div' : 'button';
+    return `<${tag} class="card match" ${readOnly ? '' : `data-act="edit-match" data-id="${m.id}"`}>
       <div class="m-head"><span>#${no} · ${m.playedAt.slice(11, 16)}</span><span>${m.format === 'singles' ? 'Đơn' : 'Đôi'}</span></div>
-      <div class="m-body">${side(m.teamA, 'A')}<div class="m-score">${score}</div>${side(m.teamB, 'B')}</div></button>`;
+      <div class="m-body">${side(m.teamA, 'A')}<div class="m-score">${score}</div>${side(m.teamB, 'B')}</div></${tag}>`;
   }
 
   /* ---------- Money ---------- */
@@ -249,7 +307,7 @@
     const total = sessionTotal(s);
     const share = PB.sharePerPerson(total, s.attendees.length);
     const opts = db.members.map((m) => `<option value="${m.id}" ${m.id === s.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
-    const edit = canMoney(s), dis = edit ? '' : 'disabled';
+    const closed = isClosed(s), edit = canMoney(s) && !closed, dis = edit ? '' : 'disabled';
     const exp = s.expenses.map((e) => `<div class="row">
       <input class="grow" data-f="e.label" data-id="${e.id}" value="${esc(e.label)}" placeholder="Khoản" ${dis}>
       <input class="amt" type="number" inputmode="numeric" step="1000" data-f="e.amount" data-id="${e.id}" value="${e.amount || ''}" placeholder="0" ${dis}>
@@ -259,6 +317,7 @@
     const people = s.attendees.map((a) => {
       const isBooker = a.id === s.bookerId, paid = s.paid[a.id];
       const status = isBooker ? '<span class="tag">Book sân</span>'
+        : paid && closed ? '<span class="tag ok">Đã trả ✓</span>'
         : paid ? `<button class="tag ok" data-act="toggle-paid" data-id="${a.id}">Đã trả ✓</button>`
           : `<button class="chip" data-act="qr" data-id="${a.id}">QR</button><button class="chip" data-act="toggle-paid" data-id="${a.id}">Đánh dấu đã trả</button>`;
       return `<div class="card row item"><span class="grow">${esc(nameOf(a.id))}</span>${status}</div>`;
@@ -266,14 +325,14 @@
     const unpaid = unpaidIds(s);
     return `
       <div class="card">
-        <label>Người book sân (nhận tiền)<select data-f="s.bookerId"><option value="">– chọn –</option>${opts}</select></label>
+        <label>Người book sân (nhận tiền)<select data-f="s.bookerId" ${closed ? 'disabled' : ''}><option value="">– chọn –</option>${opts}</select></label>
         ${booker && !(booker.bank && booker.bank.account) ? '<p class="warn">Người này chưa có thông tin ngân hàng, hãy thêm ở tab Thành viên để tạo QR.</p>' : ''}
       </div>
-      <div class="card">${exp}${edit ? `<div class="row wrap">${quick}</div>` : '<p class="muted small">Chỉ admin hoặc người book sân sửa được chi phí.</p>'}</div>
+      <div class="card">${exp}${edit ? `<div class="row wrap">${quick}</div>` : closed ? '' : '<p class="muted small">Chỉ admin hoặc người book sân sửa được chi phí.</p>'}</div>
       <div class="card summary"><div>Tổng <b>${PB.formatVnd(total)}</b></div>
         <div>${s.attendees.length} người · mỗi người <b>${PB.formatVnd(share)}</b></div></div>
       ${s.attendees.length ? people : '<p class="muted">Chưa điểm danh ai.</p>'}
-      ${unpaid.length ? `<button class="btn block" data-act="copy-remind">Copy tin nhắc nợ (${unpaid.length} người) để gửi Zalo</button>` : ''}`;
+      ${unpaid.length && !closed ? `<button class="btn block" data-act="copy-remind">Copy tin nhắc nợ (${unpaid.length} người) để gửi Zalo</button>` : ''}`;
   }
 
   function viewQr() {
@@ -416,7 +475,7 @@
     const change = (id) => PB.ratingChange(calc.history[id], startOf(id), range);
     const ranked = [], fresh = [];
     db.members.forEach((m) => {
-      if (calc.games[m.id] < db.settings.hideUntil) { if (m.active !== false) fresh.push(m); return; }
+      if (calc.games[m.id] < PB.ELO.hideUntil) { if (m.active !== false) fresh.push(m); return; }
       if (range.from && !rec[m.id].games) return;
       ranked.push(m);
     });
@@ -455,7 +514,7 @@
       you = `<section class="card you" data-act="player" data-id="${id}">
         <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">Của bạn · ${periodLabel()}</small>
           <div class="you-name">${esc(mine.name)}</div></div>
-          <div class="you-rank">${pos >= 0 ? `<small>Hạng</small><b>#${pos + 1}</b>` : `<small>Chưa xếp hạng</small><b>${calc.games[id]}/${db.settings.hideUntil}</b>`}</div></div>
+          <div class="you-rank">${pos >= 0 ? `<small>Hạng</small><b>#${pos + 1}</b>` : `<small>Chưa xếp hạng</small><b>${calc.games[id]}/${PB.ELO.hideUntil}</b>`}</div></div>
         <div class="you-stats">
           <div><small>Rating</small><b>${Math.round(calc.rating[id])}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small></div>
           <div><small>Thắng–Thua</small><b>${r.wins}–${r.losses}</b><small class="muted">${r.games ? pct(r.winRate) : '–'}</small></div>
@@ -481,8 +540,11 @@
       hl.hotStreak && tile('🔥', 'Đang thắng liền', esc(nameOf(hl.hotStreak.id)), `${hl.hotStreak.streak} trận liên tiếp`),
       hl.mostGames && tile('🏃', 'Chăm chỉ nhất', esc(nameOf(hl.mostGames.id)), `${hl.mostGames.games} trận`),
       hl.bestPair && tile('🤝', 'Cặp ăn ý nhất', names(hl.bestPair.ids), `thắng ${hl.bestPair.wins}/${hl.bestPair.games} trận`),
-      hl.biggestWin && tile('💥', 'Thắng đậm nhất', names(hl.biggestWin.match.winner === 'A' ? hl.biggestWin.match.teamA : hl.biggestWin.match.teamB),
-        `${Math.max(hl.biggestWin.match.scoreA, hl.biggestWin.match.scoreB)}–${Math.min(hl.biggestWin.match.scoreA, hl.biggestWin.match.scoreB)} · ${ddmm(hl.biggestWin.match.playedAt.slice(0, 10)).slice(0, 5)}`),
+      hl.biggestWin && (() => {
+        const m = hl.biggestWin.match, w = m.winner === 'A' ? m.teamA : m.teamB, l = m.winner === 'A' ? m.teamB : m.teamA;
+        return tile('💥', 'Thắng đậm nhất', `${names(w)} <span class="vs-word">vs</span> <span class="loser">${names(l)}</span>`,
+          `${Math.max(m.scoreA, m.scoreB)}–${Math.min(m.scoreA, m.scoreB)} · ${ddmm(m.playedAt.slice(0, 10)).slice(0, 5)}`);
+      })(),
     ].filter(Boolean).join('');
 
     // Ranking list
@@ -512,7 +574,7 @@
         <div class="board-head"><h2 class="sec">${ICON.chart} Bảng xếp hạng</h2><small class="muted">${periodLabel()} · ${hl.matches} trận</small></div>
         <div class="segs small"><span class="muted">Xếp theo</span>${chip('sort', 'rating', ui.sort, 'Rating')}${chip('sort', 'winRate', ui.sort, '% thắng')}${chip('sort', 'wins', ui.sort, 'Thắng')}${chip('sort', 'games', ui.sort, 'Số trận')}</div>
         ${rows || '<p class="muted center">Chưa có ai đủ trận trong khoảng thời gian này.</p>'}
-        ${R.fresh.length ? `<p class="muted small fresh">Chưa xếp hạng (cần ${db.settings.hideUntil} trận): ${R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${calc.games[m.id]})</button>`).join(', ')}</p>` : ''}
+        ${R.fresh.length ? `<p class="muted small fresh">Chưa xếp hạng (cần ${PB.ELO.hideUntil} trận): ${R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${calc.games[m.id]})</button>`).join(', ')}</p>` : ''}
         <p class="muted small foot">ⓘ Rating là điểm Elo tính trên toàn bộ lịch sử; số ± là thay đổi trong ${periodLabel().toLowerCase()}.</p>
       </section>`;
   }
@@ -534,11 +596,26 @@
         ${box('% thắng', all.games ? pct(all.winRate) : '–')}${box('Điểm ghi–mất', `${all.pointsFor}–${all.pointsAgainst}`)}${box('Hiệu số', sign(all.pointDiff))}
         ${box('Chuỗi hiện tại', all.streak ? (all.streak > 0 ? `Thắng ${all.streak}` : `Thua ${-all.streak}`) : '–')}${box('Chuỗi thắng dài nhất', all.bestStreak)}${box('Số buổi', all.sessions)}
       </div>
+      ${badgeGrid(id)}
       <p>🤝 Cặp ăn ý nhất: ${st.bestPartner ? `<b>${esc(nameOf(st.bestPartner.id))}</b> (thắng ${st.bestPartner.wins}/${st.bestPartner.games})` : '<span class="muted">chưa có</span>'}</p>
       <p>😈 Khắc tinh: ${st.nemesis ? `<b>${esc(nameOf(st.nemesis.id))}</b> (thua ${st.nemesis.losses}/${st.nemesis.games})` : '<span class="muted">chưa có</span>'}</p>
       <label>Đối đầu với<select data-f="vs"><option value="">– chọn –</option>${others}</select></label>
       ${h2h ? `<p class="center big">${esc(m.name)} <b>${h2h.aWins} – ${h2h.bWins}</b> ${esc(nameOf(vsId))}</p>` : ''}
       <button class="btn block" data-act="close">Đóng</button>`;
+  }
+
+  // Earned badges first (bright, with how many times), then the ones still to get (dim, with progress).
+  function badgeGrid(id) {
+    const got = bdg.earned[id], prog = bdg.progress[id];
+    const have = PB.BADGES.filter((b) => got[b.key]), rest = PB.BADGES.filter((b) => !got[b.key]);
+    const cell = (b, on) => {
+      const e = got[b.key];
+      const p = !on && b.need && prog[b.key] ? `<small class="bd-prog">${Math.min(prog[b.key], b.need)}/${b.need}</small>` : '';
+      return `<div class="bd ${on ? 'on' : ''}" title="${esc(b.desc)}"><span class="bd-ic">${b.icon}</span>
+        <b>${esc(b.name)}${on && e.count > 1 ? ` <i>×${e.count}</i>` : ''}</b><small>${esc(b.desc)}</small>${p}</div>`;
+    };
+    return `<section class="badges"><h3>Huy hiệu <span class="muted small">${have.length}/${PB.BADGES.length}</span></h3>
+      <div class="bd-grid">${have.map((b) => cell(b, true)).join('')}${rest.map((b) => cell(b, false)).join('')}</div></section>`;
   }
 
   // Rating line (one series). Hover or touch shows the rating after each match.
@@ -566,6 +643,190 @@
       <p class="muted small center">Rating qua ${pts.length - 1} trận: ${Math.round(pts[0].v)} → <b>${Math.round(last.v)}</b> · chạm vào biểu đồ để xem từng trận</p>`;
   }
 
+  /* ---------- Share image (session summary as a PNG for Messenger / Zalo) ---------- */
+  function viewShare() {
+    const m = ui.modal;
+    const canSend = !!(m.blob && navigator.canShare && navigator.canShare({ files: [shareFile(m.blob)] }));
+    const canCopy = !!(navigator.clipboard && window.ClipboardItem);
+    return `<h2>Ảnh tổng kết</h2>
+      <div class="share-prev">${m.url ? `<img src="${m.url}" alt="Ảnh tổng kết buổi chơi">` : m.error ? `<p class="warn">${esc(m.error)}</p>` : '<p class="muted center">Đang tạo ảnh…</p>'}</div>
+      ${m.url ? `<div class="share-acts">
+        ${canSend ? '<button class="btn primary block" data-act="share-send">📤 Chia sẻ (Messenger, Zalo…)</button>' : ''}
+        <div class="row">${canCopy ? `<button class="btn grow ${canSend ? '' : 'primary'}" data-act="share-copy">📋 Copy ảnh</button>` : ''}
+        <button class="btn grow" data-act="share-save">⬇️ Tải ảnh</button></div></div>
+        <p class="muted small center">${canSend ? 'Chia sẻ mở thẳng Messenger/Zalo trên điện thoại.' : 'Copy ảnh rồi dán (Ctrl+V) vào khung chat Messenger.'}</p>` : ''}
+      <button class="btn block" data-act="close">Đóng</button>`;
+  }
+
+  const shareFile = (blob) => new File([blob], `kitchenking-${ui.modal.date || 'buoi-choi'}.png`, { type: 'image/png' });
+
+  async function shareImage(kind) {
+    const m = ui.modal;
+    if (!m || !m.blob) return;
+    try {
+      if (kind === 'send') await navigator.share({ files: [shareFile(m.blob)], title: 'Kitchen King' });
+      else if (kind === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': m.blob })]); toast('Đã copy ảnh – dán vào Messenger nhé'); }
+      else {
+        const a = document.createElement('a');
+        a.href = m.url; a.download = shareFile(m.blob).name; a.click();
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      toast(kind === 'copy' ? 'Máy này không cho copy ảnh – bấm Tải ảnh nhé' : 'Không chia sẻ được: ' + (e.message || e));
+    }
+  }
+
+  const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+
+  async function makeShareImage(s) {
+    const forModal = ui.modal;
+    try {
+      const F = '"Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif';
+      if (document.fonts) await Promise.all(['400', '600', '800'].map((w) => document.fonts.load(`${w} 32px "Be Vietnam Pro"`)));
+      const logo = await loadImg('icons/icon.svg').catch(() => null);
+      const ms = PB.sortMatches(sessionMatches(s.id));
+      const rows = PB.sessionStandings(db.members, ms, calc.deltas);
+      const total = sessionTotal(s), people = s.attendees.length;
+      const nb = newBadges(s);
+      const W = 1080, P = 56;
+      const C = { bg: '#f5f4ef', ink: '#18261f', muted: '#6b7770', brand: '#0f3d2e', lime: '#c8f04a', card: '#ffffff', line: '#e6e3da', up: '#1f8a4c', down: '#c0392b' };
+      const MED = { 1: ['#f4c542', '#8a6410'], 2: ['#c9d1d9', '#56606b'], 3: ['#e0a676', '#7a4520'] };
+
+      const draw = (ctx, paint) => {
+        let y = 0;
+        const font = (w, px) => { ctx.font = `${w} ${px}px ${F}`; };
+        const fit = (t, max) => { t = String(t); if (ctx.measureText(t).width <= max) return t; while (t.length > 1 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
+        const text = (t, x, yy, color, align) => { if (!paint) return; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, yy); };
+        const rect = (x, yy, w, h, r, color) => { if (!paint) return; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, yy, w, h, r); ctx.fill(); };
+        const avatarAt = (id, cx, cy, r, ring) => {
+          if (!paint) return;
+          let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+          const [bg, fg] = AV[Math.abs(h) % AV.length];
+          if (ring) { ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(cx, cy, r + 7, 0, Math.PI * 2); ctx.fill(); }
+          ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+          font(800, Math.round(r * 0.9)); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText((nameOf(id).trim()[0] || '?').toUpperCase(), cx, cy + 2); ctx.textBaseline = 'alphabetic';
+        };
+        const section = (title) => { y += 64; font(800, 34); text(title, P, y, C.ink); y += 26; };
+
+        if (paint) { ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, ctx.canvas.height); }
+        // Header band
+        rect(0, 0, W, 300, 0, C.brand);
+        if (paint && logo) ctx.drawImage(logo, P, 52, 104, 104);
+        font(800, 60); text('kitchen', P + 128, 122, '#f5f4ef');
+        const kw = ctx.measureText('kitchen').width; text('king', P + 128 + kw, 122, C.lime);
+        font(600, 30); text(fit(db.group.name, W - P * 2 - 128), P + 128, 164, '#c9d8cf');
+        font(800, 42); text(`${weekday(s.date)} ${ddmm(s.date)}`, P, 240, '#f5f4ef');
+        font(400, 30); text(fit(s.venue ? '📍 ' + s.venue : '', W - P * 2 - 420), W - P, 240, '#c9d8cf', 'right');
+        y = 300;
+        // Stats
+        y += 36;
+        const stats = [['Trận', ms.length], ['Người', people], ['Tổng tiền', total ? PB.formatVnd(total) : '–'], ['Mỗi người', total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–']];
+        const bw = (W - P * 2 - 16 * 3) / 4;
+        stats.forEach(([l, v], i) => {
+          const x = P + i * (bw + 16);
+          rect(x, y, bw, 128, 22, C.card);
+          font(600, 24); text(l, x + 24, y + 46, C.muted);
+          font(800, 36); text(fit(v, bw - 40), x + 24, y + 98, C.ink);
+        });
+        y += 128;
+        // Podium
+        const top = rows.slice(0, Math.min(3, rows.length));
+        if (top.length) {
+          section('Bảng vàng hôm nay');
+          y += 40;
+          const slots = top.length === 1 ? [[top[0], W / 2]] : [[top[1], W / 2 - 300], [top[0], W / 2], [top[2], W / 2 + 300]].filter(([r]) => r);
+          const stepTop = y + 250;
+          slots.forEach(([r, cx]) => {
+            const first = r === top[0], md = MED[Math.min(r.place, 3)];
+            const ar = first ? 78 : 62, cy = first ? y + 100 : y + 130;
+            if (first) { font(400, 56); text('👑', cx, cy - ar - 18, C.ink, 'center'); }
+            avatarAt(r.id, cx, cy, ar, md[0]);
+            rect(cx - 22, cy + ar - 14, 44, 44, 22, md[0]);
+            font(800, 26); text(String(r.place), cx, cy + ar + 17, md[1], 'center');
+            font(800, first ? 34 : 30); text(fit(nameOf(r.id), 270), cx, cy + ar + 72, C.ink, 'center');
+            const sh = first ? 150 : r.place === 2 ? 124 : 108, by = stepTop + 180 - sh;
+            rect(cx - 125, by, 250, sh, 20, first ? '#fbefc8' : r.place === 2 ? '#e8ecef' : '#f6e2d2');
+            font(800, 44); text(pct(r.winRate), cx, by + 54, C.ink, 'center');
+            font(600, 24); text(`${r.wins}T – ${r.losses}B · Elo ${sign(r.elo)}`, cx, by + 90, C.muted, 'center');
+          });
+          y = stepTop + 180;
+        }
+        // Rest of the standings
+        const rest = rows.slice(top.length);
+        if (rest.length) {
+          section('Xếp hạng');
+          rest.forEach((r) => {
+            y += 14;
+            rect(P, y, W - P * 2, 76, 18, C.card);
+            font(800, 28); text(String(r.place), P + 34, y + 48, C.muted, 'center');
+            avatarAt(r.id, P + 98, y + 38, 24);
+            font(600, 30); text(fit(nameOf(r.id), 430), P + 140, y + 49, C.ink);
+            font(600, 26); text(`${r.wins}T – ${r.losses}B`, W - P - 300, y + 48, C.muted, 'right');
+            font(800, 30); text(pct(r.winRate), W - P - 150, y + 49, C.ink, 'right');
+            font(600, 26); text(sign(r.elo), W - P - 24, y + 48, r.elo > 0 ? C.up : r.elo < 0 ? C.down : C.muted, 'right');
+            y += 76;
+          });
+        }
+        // Match results
+        if (ms.length) {
+          section(`Kết quả ${ms.length} trận`);
+          const shown = ms.slice(0, 14);
+          const half = (W - P * 2 - 150) / 2;
+          shown.forEach((m, i) => {
+            y += 10;
+            const a = m.teamA.map(nameOf).join(' & '), b = m.teamB.map(nameOf).join(' & ');
+            const scored = PB.hasScore(m.scoreA, m.scoreB);
+            font(400, 22); text(`#${i + 1}`, P, y + 40, C.muted);
+            font(m.winner === 'A' ? 800 : 400, 26); text(fit(a, half - 50), P + 50 + half - 50, y + 40, m.winner === 'A' ? C.ink : C.muted, 'right');
+            rect(P + 50 + half - 50 + 14, y + 8, 122, 46, 14, C.brand);
+            font(800, 26); text(scored ? `${m.scoreA} – ${m.scoreB}` : (m.winner === 'A' ? 'Thắng – ' : '– Thắng'), P + 50 + half + 25, y + 40, '#f5f4ef', 'center');
+            font(m.winner === 'B' ? 800 : 400, 26); text(fit(b, half - 50), P + 50 + half + 100, y + 40, m.winner === 'B' ? C.ink : C.muted);
+            y += 54;
+          });
+          if (ms.length > shown.length) { y += 40; font(400, 24); text(`… và ${ms.length - shown.length} trận nữa`, P, y, C.muted); }
+        }
+        // New badges
+        if (nb.length) {
+          section('Huy hiệu mới');
+          y += 14;
+          let x = P;
+          nb.forEach((n) => {
+            font(600, 26);
+            const label = `${n.badge.name} · ${nameOf(n.id)}`;
+            const w = Math.min(ctx.measureText(label).width + 90, W - P * 2);
+            if (x + w > W - P) { x = P; y += 74; }
+            rect(x, y, w, 60, 30, C.card);
+            font(400, 30); text(n.badge.icon, x + 22, y + 41, C.ink);
+            font(600, 26); text(fit(label, w - 80), x + 66, y + 40, C.ink);
+            x += w + 12;
+          });
+          y += 60;
+        }
+        // Footer
+        y += 70;
+        font(600, 24);
+        text(isClosed(s) ? '🔒 Đã chốt buổi' : 'Tạm tính – buổi chưa chốt', P, y, C.muted);
+        text('kitchen king · ' + location.host, W - P, y, C.muted, 'right');
+        return y + 50;
+      };
+
+      const probe = document.createElement('canvas').getContext('2d');
+      const H = Math.ceil(draw(probe, false));
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d');
+      draw(ctx, true);
+      const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+      if (ui.modal !== forModal) return; // closed meanwhile
+      Object.assign(forModal, { blob, url: URL.createObjectURL(blob), date: s.date });
+    } catch (e) {
+      if (ui.modal !== forModal) return;
+      forModal.error = 'Không tạo được ảnh: ' + (e.message || e);
+    }
+    renderModal();
+  }
+
   /* ---------- Members ---------- */
   function viewMembers() {
     const list = db.members.slice().sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, 'vi'));
@@ -574,7 +835,8 @@
       <button class="mem ${m.active === false ? 'dim' : ''}" data-act="edit-member" data-id="${m.id}">
         ${avatar(m.id)}
         <span class="grow"><b>${esc(m.name)}</b>${isMe(m.id) ? ' <span class="tag mini">bạn</span>' : ''}${remote && m.role === 'admin' ? ' <span class="tag mini ok">Admin</span>' : ''}${remote && m.userId ? ` <span class="linked" title="Đã vào app">${ICON.link}</span>` : ''}
-          <small>${PB.LEVEL_LABEL[m.level]} · ${Math.round(calc.rating[m.id])} điểm · ${calc.games[m.id]} trận${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ' · ngừng chơi' : ''}</small></span>
+          <small>${PB.LEVEL_LABEL[m.level]} · ${Math.round(calc.rating[m.id])} điểm · ${calc.games[m.id]} trận${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ' · ngừng chơi' : ''}</small>
+          ${Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(b.name)}">${b.icon}</span>`).join('')}</span>` : ''}</span>
         <span class="chev">›</span>
       </button>`).join('');
     const add = isAdmin() ? '<button class="btn primary grow" data-act="new-member">+ Thêm thành viên</button>' : '';
@@ -609,23 +871,44 @@
 
   /* ---------- Settings ---------- */
   function viewSettings() {
-    const s = db.settings;
     const dis = isAdmin() ? '' : 'disabled';
-    const num = (k, label) => `<label>${label}<input type="number" data-f="set.${k}" value="${s[k]}" ${dis}></label>`;
     return `
       ${remote ? viewAccount() : ''}
       <div class="card"><label>Tên nhóm<input data-f="group.name" value="${esc(db.group.name)}" ${dis}></label></div>
-      <div class="card"><h3>Cách tính Elo</h3>
-        ${num('k', 'Hệ số K')}${num('kNew', 'Hệ số K cho người mới')}${num('newGames', 'Số trận đầu được tính là người mới')}
-        ${num('hideUntil', 'Ẩn khỏi bảng xếp hạng cho đến khi đủ (trận)')}
-        <label class="row"><input type="checkbox" data-f="set.marginBonus" ${s.marginBonus ? 'checked' : ''} ${dis}> Tính cách biệt tỉ số (thắng đậm 11–2 được ×1.5)</label>
-        <p class="muted small">Đổi cách tính thì rating được tính lại cho toàn bộ trận.</p></div>
+      ${viewEloRules()}
       <div class="card"><h3>Dữ liệu</h3>
         ${remote ? '<p class="muted small">Dữ liệu lưu trên Supabase, cả nhóm dùng chung và tự cập nhật.</p><div class="row wrap"><button class="btn" data-act="export">Tải file sao lưu</button></div></div>'
           : `<p class="muted small">Dữ liệu chỉ lưu trên máy này. Điền config.js để cả nhóm dùng chung qua Supabase.</p>
         <div class="row wrap"><button class="btn" data-act="export">Tải file sao lưu</button>
         <label class="btn">Nhập file sao lưu<input type="file" accept="application/json" data-f="import" hidden></label>
         <button class="btn danger" data-act="reset">Xoá toàn bộ dữ liệu</button></div></div>`}`;
+  }
+
+  // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
+  // same functions the ratings use, so the numbers here always match the app.
+  function viewEloRules() {
+    const E = PB.ELO, S = PB.START_RATING;
+    const gain = (rWin, rLose, a, b) => Math.round(E.k * (1 - PB.expected(rWin, rLose)) * PB.marginMultiplier(a, b));
+    const ex = [
+      ['Hai đội ngang nhau (1000 – 1000), thắng 11–9', gain(1000, 1000, 11, 9)],
+      ['Hai đội ngang nhau, thắng đậm 11–2', gain(1000, 1000, 11, 2)],
+      ['Đội 950 thắng đội 1050 (lật kèo), 11–9', gain(950, 1050, 11, 9)],
+      ['Đội 1050 thắng đội 950 (cửa trên), 11–9', gain(1050, 950, 11, 9)],
+    ];
+    return `<div class="card elo"><h3>Cách tính Elo <span class="tag mini">Cố định</span></h3>
+      <p class="muted small">Công thức đã chốt cho cả nhóm, không ai sửa được. Rating luôn được tính lại từ đầu theo đúng thứ tự trận, nên sửa hay xoá một trận cũ vẫn ra kết quả đúng.</p>
+      <ol class="rules">
+        <li><b>Điểm khởi đầu</b> theo trình: Yếu ${S.weak} · Trung bình ${S.mid} · Khá ${S.good}.</li>
+        <li><b>Sức mạnh đội</b> = trung bình rating 2 người (đánh đơn thì là rating của chính người đó).</li>
+        <li><b>Cơ hội thắng</b> = 1 / (1 + 10<sup>(đối thủ − mình) / 400</sup>). Chênh 100 điểm ≈ 64% cho cửa trên.</li>
+        <li><b>Điểm cộng/trừ</b> = K × (kết quả − cơ hội thắng) × hệ số cách biệt. Thắng = 1, thua = 0. Cùng hệ số K thì bên thắng được bao nhiêu, bên thua mất bấy nhiêu.</li>
+        <li><b>K = ${E.k}</b>; ${E.newGames} trận đầu của mỗi người dùng <b>K = ${E.kNew}</b> để mau về đúng trình.</li>
+        <li><b>Hệ số cách biệt</b>: thắng cách 2 điểm ×1, mỗi điểm cách biệt thêm +1/14, tối đa ×1.5 (từ 9 điểm, vd 11–2). Không nhập tỉ số thì ×1.</li>
+        <li>Phải chơi đủ <b>${E.hideUntil} trận</b> mới hiện trên bảng xếp hạng.</li>
+      </ol>
+      <h4>Ví dụ (người đã chơi trên ${E.newGames} trận)</h4>
+      <div class="ex">${ex.map(([t, v]) => `<div><span>${t}</span><b class="up">+${v}</b></div>`).join('')}</div>
+      <p class="muted small">Đội thua bị trừ đúng số đó. Người đang trong ${E.newGames} trận đầu thì được cộng/trừ nhiều hơn (×${E.kNew}/${E.k}).</p></div>`;
   }
 
   function viewAccount() {
@@ -645,7 +928,7 @@
   /* ---------- Sign-in / group gate ---------- */
   function viewGate() {
     const g = gate;
-    const logo = `<div class="gate-logo"><img src="icons/icon.svg" alt=""><h2>pickle<em>ball</em> nhóm</h2>
+    const logo = `<div class="gate-logo"><img src="icons/icon.svg" alt=""><h2>kitchen<em>king</em></h2>
       <p class="muted">Xếp hạng Elo · xếp sân công bằng · chia tiền sân</p></div>`;
     const foot = '<p class="gate-foot">🛡 Dữ liệu cả nhóm dùng chung, đồng bộ an toàn · <a href="privacy.html">Quyền riêng tư</a></p>';
     const google = '<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.2z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
@@ -698,7 +981,24 @@
         attendees: [], expenses: [{ id: Store.uid(), label: 'Tiền sân', amount: 0 }], paid: {} };
       db.sessions.push(s); ui.sessionId = s.id; ui.sub = 'people'; commit();
     },
-    'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = 'matches'; render(); },
+    'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
+    'close-session': () => {
+      const s = session(ui.sessionId);
+      if (!closeChecks(s, sessionMatches(s.id)).every((c) => c.ok)) return;
+      if (!confirm('Chốt buổi này? Sau khi chốt, tỉ số, điểm danh và tiền sẽ bị khoá, không ai sửa được nữa.')) return;
+      s.closedAt = new Date().toISOString(); s.closedBy = (me() && me().memberId) || null;
+      commit('Đã chốt buổi 🔒');
+    },
+    reopen: () => {
+      const s = session(ui.sessionId);
+      if (!isAdmin() || !confirm('Mở lại buổi này để sửa? Nhớ chốt lại sau khi sửa xong.')) return;
+      s.closedAt = null; s.closedBy = null;
+      commit('Đã mở lại buổi');
+    },
+    share: () => { ui.modal = { type: 'share', sessionId: ui.sessionId }; render(); makeShareImage(session(ui.sessionId)); },
+    'share-send': () => shareImage('send'),
+    'share-copy': () => shareImage('copy'),
+    'share-save': () => shareImage('save'),
     'toggle-att': (el) => {
       const s = session(ui.sessionId), i = s.attendees.findIndex((a) => a.id === el.dataset.id);
       if (i >= 0) s.attendees.splice(i, 1); else s.attendees.push({ id: el.dataset.id, at: `${s.date}T${nowTime()}` });
@@ -754,7 +1054,7 @@
       const saved = saveMatch();
       if (!saved) return;
       Store.save(db);
-      calc = PB.computeRatings(db.members, db.matches, db.settings);
+      calc = PB.computeRatings(db.members, db.matches);
       const s = session(saved.sessionId);
       const next = s.attendees.length ? PB.suggestNext(s.attendees, sessionMatches(s.id), calc.rating, saved.format) : null;
       ui.form = newForm(s.id, next || saved, { teamA: saved.teamA, teamB: saved.teamB });
@@ -807,7 +1107,7 @@
     },
     'copy-invite': () => {
       const link = Store.inviteLink(db);
-      const text = `Vào nhóm ${db.group.name} trên app Pickleball: ${link}`;
+      const text = `Vào nhóm ${db.group.name} trên Kitchen King: ${link}`;
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Đã copy link mời, dán vào Zalo nhé'), () => prompt('Copy link mời:', link));
     },
     logout: () => { Store.signOut(); },
@@ -861,10 +1161,15 @@
     },
   };
 
+  // Actions that change a session; refused once it is closed.
+  const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr']);
   document.addEventListener('click', (e) => {
     if (e.target.closest('.rchart')) return; // tapping the chart reads values, it does not open the card
     const el = e.target.closest('[data-act], [data-tab]');
-    if (el && !el.disabled) { (el.dataset.tab ? act.tab : act[el.dataset.act])(el); return; }
+    if (el && !el.disabled) {
+      if (SESSION_EDIT.has(el.dataset.act) && ui.sessionId && !openSession()) { toast('Buổi này đã chốt, không sửa được'); return; }
+      (el.dataset.tab ? act.tab : act[el.dataset.act])(el); return;
+    }
     if (e.target.id === 'modal') act.close();
   });
 
@@ -905,6 +1210,7 @@
     const val = el.type === 'checkbox' ? el.checked : el.value;
     const s = ui.sessionId && session(ui.sessionId);
     const d = ui.modal && ui.modal.draft;
+    if (/^(s|e)\./.test(f) && isClosed(s)) { toast('Buổi này đã chốt, không sửa được'); render(); return; }
     if (f === 's.date' && val) { const old = s.date; s.date = val; moveSessionDate(s, old); commit(); }
     else if (f === 's.venue') { s.venue = val; commit(); }
     else if (f === 's.bookerId') { s.bookerId = val; delete s.paid[val]; commit(); }
@@ -920,11 +1226,6 @@
       else if (k === 'bankName') d.bank.name = val; else if (k === 'admin') d.role = val ? 'admin' : 'member'; else d[k] = val;
     }
     else if (f === 'group.name') { db.group.name = val.trim() || 'Nhóm Pickleball'; commit(); }
-    else if (f.startsWith('set.')) {
-      const k = f.slice(4);
-      db.settings[k] = typeof val === 'boolean' ? val : Math.max(0, Number(val) || 0);
-      commit('Đã tính lại rating');
-    }
     else if (f === 'import' && el.files[0]) {
       el.files[0].text().then((t) => {
         if (!confirm('Thay toàn bộ dữ liệu trên máy này bằng file sao lưu?')) return;
