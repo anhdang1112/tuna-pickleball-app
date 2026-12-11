@@ -1,6 +1,6 @@
 # Kitchen King
 
-App web (PWA) cho nhóm chơi pickleball – https://tuna-pickleball-app.vercel.app
+App web (PWA) cho nhóm chơi pickleball – https://kitchen-king-app.vercel.app (link cũ tuna-pickleball-app.vercel.app vẫn chạy)
 
 Điểm danh, hàng chờ xoay vòng, ghi kết quả, rating Elo,
 thống kê (số trận, thắng–thua, % thắng, chuỗi, cặp ăn ý, khắc tinh, đối đầu), chia tiền sân + mã VietQR, huy hiệu, chốt buổi và ảnh tổng kết để gửi nhóm.

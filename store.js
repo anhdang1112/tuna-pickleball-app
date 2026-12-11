@@ -218,11 +218,11 @@
   async function declineRequest(id) {
     if (!check(await sb.from('join_requests').delete().eq('id', id).select()).length) throw new Error('This request no longer exists');
   }
-  // Invite links always point at the public site, even when the app is opened from localhost.
+  // Invite links always point at the public site (config publicUrl), even when the app is opened
+  // from localhost or from an older address of the site.
   function inviteLink(db) {
     const pub = (root.PB_CONFIG && root.PB_CONFIG.publicUrl) || '';
-    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-    const base = pub && local ? pub.replace(/\/+$/, '') + '/' : location.origin + location.pathname;
+    const base = pub ? pub.replace(/\/+$/, '') + '/' : location.origin + location.pathname;
     return base + '?join=' + encodeURIComponent(db.group.inviteCode || '');
   }
 

@@ -6,7 +6,7 @@
    access rules in supabase/schema.sql. */
 window.PB_CONFIG = {
   // The public address of the app; invite links use it even when you open the app on localhost.
-  publicUrl: 'https://tuna-pickleball-app.vercel.app',
+  publicUrl: 'https://kitchen-king-app.vercel.app',
   supabaseUrl: 'https://tvgcccqxixiebdssjhom.supabase.co',
   supabaseAnonKey: 'sb_publishable_aPbMBXvvN1pNz5nHI2zK7w_YXk24b08',
 };
