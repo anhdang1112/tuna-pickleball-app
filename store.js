@@ -161,6 +161,10 @@
   async function signInEmail(email) {
     check(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: here() } }));
   }
+  // The 6-digit code from the same email (needs {{ .Token }} in the Magic Link email template).
+  async function verifyCode(email, token) {
+    check(await sb.auth.verifyOtp({ email, token, type: 'email' }));
+  }
   async function signOut() {
     await sb.auth.signOut();
     location.replace(location.pathname);
@@ -219,7 +223,7 @@
 
   Object.assign(api, {
     start, save, reload, empty, uid, importJson, localLeftovers, mergeLocal, forgetLocal,
-    signInGoogle, signInEmail, signOut, createGroup, claim, inviteLink,
+    signInGoogle, signInEmail, verifyCode, signOut, createGroup, claim, inviteLink,
     load: loadLocal,
   });
   root.Store = api;

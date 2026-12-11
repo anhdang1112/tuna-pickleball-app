@@ -116,3 +116,53 @@ test('record stats: games, wins, losses, win rate, points, streaks, period filte
   assert.equal(dec.a.games, 1);
   assert.equal(PB.recordStats(members, ms, { format: 'doubles' }).a.games, 2);
 });
+
+test('rating change inside a period', () => {
+  const h = [{ at: '2026-11-20T09:00', rating: 1010 }, { at: '2026-12-02T09:00', rating: 1030 }, { at: '2026-12-09T09:00', rating: 1025 }];
+  assert.equal(PB.ratingChange(h, 1000), 25);
+  assert.equal(PB.ratingChange(h, 1000, { from: '2026-12-01', to: '2027-01-01' }), 15);
+  assert.equal(PB.ratingChange(h, 1000, { from: '2026-10-01', to: '2026-11-01' }), 0);
+  assert.equal(PB.ratingChange([], 1000), 0);
+});
+
+test('highlights: most games, hot streak, best pair, biggest win, period filter', () => {
+  const members = [mem('a'), mem('b'), mem('c'), mem('d'), mem('e')];
+  const d = (id, A, B, sa, sb, w, at) => ({ id, teamA: A, teamB: B, scoreA: sa, scoreB: sb, winner: w, playedAt: at });
+  const ms = [
+    d('1', ['a', 'b'], ['c', 'd'], 11, 7, 'A', '2026-12-01T09:00'),
+    d('2', ['a', 'b'], ['c', 'e'], 11, 2, 'A', '2026-12-01T09:20'),
+    d('3', ['a', 'b'], ['d', 'e'], 9, 11, 'B', '2026-12-01T09:40'),
+    d('4', ['c', 'd'], ['a', 'e'], 11, 9, 'A', '2026-12-01T10:00'),
+    d('5', ['c'], ['b'], 0, 0, 'A', '2026-11-01T10:00'),
+  ];
+  const h = PB.highlights(members, ms, { from: '2026-12-01', to: '2027-01-01' });
+  assert.equal(h.matches, 4);
+  assert.deepEqual(h.mostGames, { id: 'a', games: 4 });
+  assert.deepEqual(h.hotStreak, { id: 'd', streak: 2 }); // d: lost, won, won
+  assert.deepEqual(h.bestPair.ids, ['a', 'b']);
+  assert.equal(h.bestPair.wins, 2);
+  assert.equal(h.biggestWin.match.id, '2');
+  assert.equal(h.biggestWin.margin, 9);
+  const all = PB.highlights(members, ms);
+  assert.equal(all.matches, 5);
+  assert.deepEqual(all.hotStreak, { id: 'd', streak: 2 });
+  assert.equal(PB.highlights(members, []).mostGames, null);
+});
+
+test('session standings: win rate, then wins, then point difference; ties share a place', () => {
+  const members = [mem('a'), mem('b'), mem('c'), mem('d'), mem('e')];
+  const d = (id, A, B, sa, sb, w) => ({ id, teamA: A, teamB: B, scoreA: sa, scoreB: sb, winner: w, playedAt: '2026-12-01T09:0' + id });
+  const ms = [
+    d('1', ['a', 'b'], ['c', 'd'], 11, 5, 'A'),
+    d('2', ['a', 'c'], ['b', 'd'], 11, 9, 'A'),
+    d('3', ['b', 'c'], ['a', 'd'], 11, 9, 'A'),
+  ];
+  const deltas = { 1: { a: 10, b: 10, c: -10, d: -10 }, 2: { a: 5, c: 5, b: -5, d: -5 }, 3: { b: 6, c: 6, a: -6, d: -6 } };
+  const s = PB.sessionStandings(members, ms, deltas);
+  assert.deepEqual(s.map((r) => r.id), ['b', 'a', 'c', 'd']); // e did not play; b above a on Elo gained
+  assert.deepEqual([s[0].elo, s[1].elo], [11, 9]);
+  assert.deepEqual([s[0].wins, s[0].losses, s[0].pointDiff], [2, 1, 6]);
+  assert.deepEqual([s[1].wins, s[1].pointDiff], [2, 6]);
+  assert.deepEqual(s.map((r) => r.place), [1, 1, 3, 4]); // a and b level on win rate, wins and points
+  assert.deepEqual(s.map((r) => r.tied), [true, true, false, false]);
+});

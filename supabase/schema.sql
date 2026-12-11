@@ -187,5 +187,12 @@ create policy "admin deletes matches" on matches for delete using (is_admin(grou
 
 create policy "match players" on match_players for all using (is_member(group_id)) with check (is_member(group_id));
 
+-- ---------- API access (newer Supabase projects may not grant this automatically) ----------
+-- Signed-in users reach the tables through the Data API; the policies above decide which rows.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on groups, members, sessions, session_attendees, expenses, matches, match_players to authenticated;
+grant execute on function is_member(uuid), is_admin(uuid), is_booker(uuid),
+  create_group(text, text), join_info(text), claim_member(text, uuid, text) to authenticated;
+
 -- ---------- Live updates: other phones refresh when someone records a match ----------
 alter publication supabase_realtime add table groups, members, sessions, session_attendees, expenses, matches, match_players;

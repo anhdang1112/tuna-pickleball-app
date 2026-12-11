@@ -231,6 +231,69 @@
     return { aWins, bWins };
   }
 
+  // Rating gained or lost inside a period. history: computeRatings().history[id]; start: the
+  // member's starting rating. No period -> change since the very first match.
+  function ratingChange(history, start, range) {
+    const r = range || {};
+    if (!r.from) return history.length ? history[history.length - 1].rating - start : 0;
+    const before = history.filter((x) => x.at < r.from).pop();
+    const inside = history.filter((x) => x.at >= r.from && (!r.to || x.at < r.to)).pop();
+    return inside ? inside.rating - (before ? before.rating : start) : 0;
+  }
+
+  // Dashboard highlights for a period: who played most, the longest current winning streak,
+  // the best doubles pair (at least minPairGames together) and the most one-sided score.
+  function highlights(members, matches, range, minPairGames) {
+    const r = range || {}, minPair = minPairGames || 3;
+    const ids = new Set(members.map((m) => m.id));
+    const inRange = sortMatches(matches).filter((mt) => mt.winner && (!r.from || mt.playedAt >= r.from) && (!r.to || mt.playedAt < r.to));
+    const rec = recordStats(members, inRange);
+    const top = (key) => members.map((m) => ({ id: m.id, v: rec[m.id][key] }))
+      .filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0] || null;
+    const most = top('games'), hot = top('streak');
+    const pairs = {};
+    let biggest = null;
+    inRange.forEach((mt) => {
+      [['A', mt.teamA], ['B', mt.teamB]].forEach(([side, team]) => {
+        if (team.length !== 2 || !team.every((id) => ids.has(id))) return;
+        const k = pairKey(team);
+        const p = pairs[k] = pairs[k] || { ids: team.slice().sort(), games: 0, wins: 0 };
+        p.games++; if (mt.winner === side) p.wins++;
+      });
+      if (hasScore(mt.scoreA, mt.scoreB)) {
+        const margin = Math.abs(mt.scoreA - mt.scoreB);
+        if (!biggest || margin > biggest.margin) biggest = { match: mt, margin };
+      }
+    });
+    const bestPair = Object.values(pairs).filter((p) => p.games >= minPair && p.wins > 0)
+      .sort((a, b) => b.wins / b.games - a.wins / a.games || b.games - a.games)[0] || null;
+    return {
+      matches: inRange.length,
+      mostGames: most && { id: most.id, games: most.v },
+      hotStreak: hot && hot.v >= 2 ? { id: hot.id, streak: hot.v } : null,
+      bestPair: bestPair && { ids: bestPair.ids, games: bestPair.games, wins: bestPair.wins, winRate: bestPair.wins / bestPair.games },
+      biggestWin: biggest,
+    };
+  }
+
+  // Standings for one session: win rate, then wins, then point difference. Players level on all
+  // three share a place (1, 2, 2, 4). deltas: computeRatings().deltas, for the Elo moved this session.
+  function sessionStandings(members, sessionMatches, deltas) {
+    const rec = recordStats(members, sessionMatches);
+    const rows = members.filter((m) => rec[m.id].games).map((m) => {
+      const r = rec[m.id];
+      const elo = sessionMatches.reduce((t, mt) => t + (((deltas || {})[mt.id] || {})[m.id] || 0), 0);
+      return { id: m.id, games: r.games, wins: r.wins, losses: r.losses, winRate: r.winRate, pointDiff: r.pointDiff, elo };
+    });
+    const same = (a, b) => a.winRate === b.winRate && a.wins === b.wins && a.pointDiff === b.pointDiff;
+    rows.sort((a, b) => b.winRate - a.winRate || b.wins - a.wins || b.pointDiff - a.pointDiff || b.elo - a.elo);
+    rows.forEach((r, i) => {
+      r.place = i && same(r, rows[i - 1]) ? rows[i - 1].place : i + 1;
+    });
+    rows.forEach((r) => { r.tied = rows.some((o) => o !== r && o.place === r.place); });
+    return rows;
+  }
+
   /* ---------- Money ---------- */
 
   // Equal split, rounded up to the next 1,000 VND so the booker never ends up short.
@@ -271,7 +334,7 @@
     expected, marginMultiplier, computeRatings, sortMatches,
     winnerFromScore, checkScore, hasScore,
     queueOrder, balanceTeams, suggestNext,
-    memberStats, headToHead, recordStats, periodRange,
+    memberStats, headToHead, recordStats, periodRange, ratingChange, highlights, sessionStandings,
     sharePerPerson, stripAccents, transferNote, vietqrUrl, formatVnd,
   };
   root.PB = api;

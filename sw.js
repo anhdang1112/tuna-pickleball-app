@@ -1,5 +1,5 @@
 // Bump VERSION whenever a shipped file changes so installed apps pick up the update.
-const VERSION = '0.2.0';
+const VERSION = '0.4.2';
 const CACHE = `pickleball-${VERSION}`;
 const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'logic.js', 'sync.js', 'store.js', 'app.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
