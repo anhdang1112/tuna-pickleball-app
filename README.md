@@ -37,9 +37,10 @@ node --test tests/logic.test.js tests/sync.test.js
   K = 32, 10 trận đầu K = 40. Thắng đậm được nhân thêm tới ×1.5 (11–2), sát nút ×1 (11–9), không nhập tỉ số ×1.
   Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
 - Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 5 trận.
-- Huy hiệu (13 loại, `PB.BADGES`) tính lại từ lịch sử trận: Ra sân, 10/50/100 trận, chuỗi 3/5 trận thắng,
-  Kitchen King (nhất buổi, ≥3 trận), Bất bại, Lật kèo (thắng khi cơ hội <35%), Bánh donut (11–0), Cạ cứng,
-  Chuyên cần (10 buổi), Cao thủ (rating ≥1200).
+- Huy hiệu (13 loại, `PB.BADGES`) tính lại từ lịch sử trận: First Serve, Warmed Up / Grinder / Centurion (10/50/100 trận),
+  On Fire / Unstoppable (thắng 3/5 trận liền), Kitchen King (nhất buổi, ≥3 trận), Flawless (thắng hết buổi),
+  Giant Slayer (thắng khi cơ hội <35%), Donut (11–0), Dynamic Duo, Regular (10 buổi), Elite (rating ≥1200).
+- Giao diện bằng tiếng Anh; tiền hiển thị dạng `620,000₫`.
 - Chốt buổi: khi đã có trận, có chi phí và mọi người đã trả, admin hoặc người book sân bấm **Chốt buổi**.
   Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.

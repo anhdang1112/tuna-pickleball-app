@@ -189,3 +189,8 @@ test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
   assert.equal(progress.a.g10, 3);
   assert.equal(PB.BADGES.length, 13);
 });
+
+test('money is shown in English number format with the dong sign', () => {
+  assert.equal(PB.formatVnd(620000), '620,000₫');
+  assert.equal(PB.formatVnd(0), '0₫');
+});

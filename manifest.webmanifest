@@ -1,7 +1,7 @@
 {
   "name": "Kitchen King",
   "short_name": "Kitchen King",
-  "description": "Điểm danh, ghi trận, xếp hạng Elo và chia tiền sân cho nhóm pickleball",
+  "description": "Check-ins, match results, Elo rankings and court-fee splitting for your pickleball group",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0f3d2e",

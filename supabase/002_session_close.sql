@@ -1,4 +1,4 @@
--- Closing a session ("chốt buổi"). Run once in Supabase > SQL Editor after schema.sql.
+-- Closing a session. Run once in Supabase > SQL Editor after schema.sql.
 -- Once closed_at is set, nobody can change the session, its attendance, costs or matches.
 -- The admin or the court booker closes it; only an admin can reopen it.
 -- Work done from the SQL editor itself (no signed-in user) is not blocked.
@@ -17,16 +17,16 @@ language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then return coalesce(new, old); end if;
   if tg_op = 'DELETE' then
-    if old.closed_at is not null then raise exception 'Buổi này đã chốt, không xoá được'; end if;
+    if old.closed_at is not null then raise exception 'This session is closed and cannot be deleted'; end if;
     return old;
   end if;
   if old.closed_at is not null then
-    if new.closed_at is not null then raise exception 'Buổi này đã chốt, không sửa được'; end if;
-    if not is_admin(old.group_id) then raise exception 'Chỉ admin mới mở lại được buổi đã chốt'; end if;
+    if new.closed_at is not null then raise exception 'This session is closed and cannot be changed'; end if;
+    if not is_admin(old.group_id) then raise exception 'Only an admin can reopen a closed session'; end if;
     new.closed_by := null;
   elsif new.closed_at is not null then
     if not (is_admin(old.group_id) or is_booker(old.id)) then
-      raise exception 'Chỉ admin hoặc người book sân được chốt buổi';
+      raise exception 'Only an admin or the court booker can close a session';
     end if;
   end if;
   return new;
@@ -50,7 +50,7 @@ begin
     if tg_op <> 'DELETE' then sid_new := new.session_id; end if;
   end if;
   if session_is_closed(sid_old) or session_is_closed(sid_new) then
-    raise exception 'Buổi này đã chốt, không sửa được';
+    raise exception 'This session is closed and cannot be changed';
   end if;
   return coalesce(new, old);
 end $$;

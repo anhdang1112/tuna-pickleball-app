@@ -23,7 +23,7 @@
   }
 
   function empty() {
-    return { version: 1, group: { id: uid(), name: 'Nhóm Pickleball' }, settings: Object.assign({}, root.PB.DEFAULT_SETTINGS),
+    return { version: 1, group: { id: uid(), name: 'Pickleball Group' }, settings: Object.assign({}, root.PB.DEFAULT_SETTINGS),
       members: [], sessions: [], matches: [] };
   }
 
@@ -50,7 +50,7 @@
   async function start(h) {
     handlers = h || {};
     if (!wantsRemote) return { state: 'ready', db: loadLocal() };
-    if (!root.supabase) throw new Error('Không tải được thư viện Supabase – kiểm tra mạng rồi mở lại app.');
+    if (!root.supabase) throw new Error('Could not load the Supabase library – check your connection and reopen the app.');
     sb = sb || root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
     const { data, error } = await sb.auth.getSession();
     if (error) throw error;
@@ -64,7 +64,7 @@
     const code = new URLSearchParams(location.search).get('join');
     if (code) {
       const info = check(await sb.rpc('join_info', { p_code: code }));
-      if (!info) throw new Error('Link mời không đúng hoặc đã đổi. Hỏi lại admin nhóm.');
+      if (!info) throw new Error('This invite link is wrong or has changed. Ask your group admin for a new one.');
       if (!mine.some((m) => m.group_id === info.group_id)) return { state: 'join', user, code, info };
       localStorage.setItem(GROUP_KEY, info.group_id);
       history.replaceState(null, '', location.pathname);
@@ -118,14 +118,14 @@
       for (const row of d.updates[t.name] || []) {
         let q = sb.from(t.name).update(row);
         t.key.forEach((k) => { q = q.eq(k, row[k]); });
-        if (!check(await q.select()).length) throw new Error('Bạn không có quyền sửa mục này');
+        if (!check(await q.select()).length) throw new Error('You do not have permission to change this');
       }
     }
     for (const t of root.Sync.TABLES.slice().reverse()) {
       for (const row of d.deletes[t.name] || []) {
         let q = sb.from(t.name).delete();
         t.key.forEach((k) => { q = q.eq(k, row[k]); });
-        if (!check(await q.select()).length) throw new Error('Bạn không có quyền xoá mục này');
+        if (!check(await q.select()).length) throw new Error('You do not have permission to delete this');
       }
     }
     snapshot = next;
@@ -216,7 +216,7 @@
 
   function importJson(text) {
     const db = JSON.parse(text);
-    if (!db || db.version !== 1 || !Array.isArray(db.members) || !Array.isArray(db.matches)) throw new Error('File không đúng định dạng');
+    if (!db || db.version !== 1 || !Array.isArray(db.members) || !Array.isArray(db.matches)) throw new Error('This file is not a valid backup');
     saveLocal(db);
     return db;
   }

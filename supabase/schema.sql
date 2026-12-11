@@ -112,7 +112,7 @@ create function create_group(p_group_name text, p_my_name text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare g uuid;
 begin
-  if auth.uid() is null then raise exception 'Chưa đăng nhập'; end if;
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
   insert into groups (name, created_by) values (trim(p_group_name), auth.uid()) returning id into g;
   insert into members (group_id, user_id, name, role) values (g, auth.uid(), trim(p_my_name), 'admin');
   return g;
@@ -132,16 +132,16 @@ create function claim_member(p_code text, p_member_id uuid, p_new_name text) ret
 language plpgsql security definer set search_path = public as $$
 declare g uuid;
 begin
-  if auth.uid() is null then raise exception 'Chưa đăng nhập'; end if;
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
   select id into g from groups where invite_code = p_code;
-  if g is null then raise exception 'Link mời không đúng hoặc đã đổi'; end if;
+  if g is null then raise exception 'This invite link is wrong or has changed'; end if;
   if exists (select 1 from members where group_id = g and user_id = auth.uid()) then return g; end if;
   perform set_config('pb.claiming', 'on', true);
   if p_member_id is not null then
     update members set user_id = auth.uid() where id = p_member_id and group_id = g and user_id is null;
-    if not found then raise exception 'Tên này đã có người nhận'; end if;
+    if not found then raise exception 'Someone has already claimed this name'; end if;
   else
-    if coalesce(trim(p_new_name), '') = '' then raise exception 'Nhập tên'; end if;
+    if coalesce(trim(p_new_name), '') = '' then raise exception 'Enter a name'; end if;
     insert into members (group_id, user_id, name) values (g, auth.uid(), trim(p_new_name));
   end if;
   return g;

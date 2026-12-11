@@ -4,7 +4,7 @@
   'use strict';
 
   const START_RATING = { weak: 900, mid: 1000, good: 1100 };
-  const LEVEL_LABEL = { weak: 'Yếu', mid: 'Trung bình', good: 'Khá' };
+  const LEVEL_LABEL = { weak: 'Beginner', mid: 'Intermediate', good: 'Advanced' };
   // Elo rules are fixed for every group (not editable), so ratings never change because someone
   // tweaked a setting. The Settings screen only explains them.
   const ELO = Object.freeze({
@@ -90,11 +90,11 @@
   // Soft check: winner reaches gameTo and wins by 2; past gameTo only a 2-point lead ends it.
   function checkScore(a, b, gameTo) {
     if (!hasScore(a, b)) return { ok: true, msg: '' };
-    if (a === b) return { ok: false, msg: 'Tỉ số đang hoà, chưa có đội thắng.' };
+    if (a === b) return { ok: false, msg: 'The score is tied – no winner yet.' };
     const hi = Math.max(a, b), lo = Math.min(a, b);
-    if (hi < gameTo) return { ok: false, msg: `Đội thắng chưa đủ ${gameTo} điểm.` };
-    if (hi - lo < 2) return { ok: false, msg: 'Phải thắng cách 2 điểm.' };
-    if (hi > gameTo && hi - lo !== 2) return { ok: false, msg: `Quá ${gameTo} điểm thì trận kết thúc ngay khi cách 2 điểm (vd ${hi}-${hi - 2}).` };
+    if (hi < gameTo) return { ok: false, msg: `The winning team has not reached ${gameTo} points.` };
+    if (hi - lo < 2) return { ok: false, msg: 'A game must be won by 2 points.' };
+    if (hi > gameTo && hi - lo !== 2) return { ok: false, msg: `Past ${gameTo} points the game ends as soon as one team leads by 2 (e.g. ${hi}-${hi - 2}).` };
     return { ok: true, msg: '' };
   }
 
@@ -303,19 +303,19 @@
 
   // Every badge anyone can earn. need: how many times to earn it (shown as progress when locked).
   const BADGES = [
-    { key: 'debut', icon: '🎾', name: 'Ra sân', desc: 'Chơi trận đầu tiên' },
-    { key: 'g10', icon: '🏃', name: 'Chăm chỉ', desc: 'Chơi 10 trận', need: 10 },
-    { key: 'g50', icon: '🏋️', name: 'Cày trận', desc: 'Chơi 50 trận', need: 50 },
-    { key: 'g100', icon: '💯', name: 'Trăm trận', desc: 'Chơi 100 trận', need: 100 },
-    { key: 's3', icon: '🔥', name: 'Nóng tay', desc: 'Thắng 3 trận liền', need: 3 },
-    { key: 's5', icon: '☄️', name: 'Không thể cản', desc: 'Thắng 5 trận liền', need: 5 },
-    { key: 'king', icon: '👑', name: 'Kitchen King', desc: 'Đứng nhất một buổi chơi (từ 3 trận)' },
-    { key: 'perfect', icon: '🛡️', name: 'Bất bại', desc: 'Thắng hết các trận trong một buổi (từ 3 trận)' },
-    { key: 'upset', icon: '🎯', name: 'Lật kèo', desc: 'Thắng khi Elo chỉ cho đội mình dưới 35% cơ hội' },
-    { key: 'donut', icon: '🍩', name: 'Bánh donut', desc: 'Thắng mà đối thủ không ghi được điểm nào' },
-    { key: 'duo', icon: '🤝', name: 'Cạ cứng', desc: 'Chơi 10 trận cùng một đồng đội', need: 10 },
-    { key: 'regular', icon: '📅', name: 'Chuyên cần', desc: 'Có mặt 10 buổi', need: 10 },
-    { key: 'r1200', icon: '💎', name: 'Cao thủ', desc: 'Rating chạm 1200', need: 1200 },
+    { key: 'debut', icon: '🎾', name: 'First Serve', desc: 'Play your first match' },
+    { key: 'g10', icon: '🏃', name: 'Warmed Up', desc: 'Play 10 matches', need: 10 },
+    { key: 'g50', icon: '🏋️', name: 'Grinder', desc: 'Play 50 matches', need: 50 },
+    { key: 'g100', icon: '💯', name: 'Centurion', desc: 'Play 100 matches', need: 100 },
+    { key: 's3', icon: '🔥', name: 'On Fire', desc: 'Win 3 matches in a row', need: 3 },
+    { key: 's5', icon: '☄️', name: 'Unstoppable', desc: 'Win 5 matches in a row', need: 5 },
+    { key: 'king', icon: '👑', name: 'Kitchen King', desc: 'Finish first in a session (3+ matches)' },
+    { key: 'perfect', icon: '🛡️', name: 'Flawless', desc: 'Win every match in a session (3+ matches)' },
+    { key: 'upset', icon: '🎯', name: 'Giant Slayer', desc: 'Win when Elo gave your team under a 35% chance' },
+    { key: 'donut', icon: '🍩', name: 'Donut', desc: 'Win without the other team scoring a point' },
+    { key: 'duo', icon: '🤝', name: 'Dynamic Duo', desc: 'Play 10 matches with the same partner', need: 10 },
+    { key: 'regular', icon: '📅', name: 'Regular', desc: 'Attend 10 sessions', need: 10 },
+    { key: 'r1200', icon: '💎', name: 'Elite', desc: 'Reach a 1200 rating', need: 1200 },
   ];
 
   // Badges per member: { [memberId]: { [key]: { count, at, sessionId } } } where at/sessionId tell
@@ -424,7 +424,7 @@
   }
 
   function formatVnd(n) {
-    return Math.round(n).toLocaleString('vi-VN') + 'đ';
+    return Math.round(n).toLocaleString('en-US') + '₫';
   }
 
   const BANKS = [
