@@ -116,3 +116,5 @@ alter table members add column if not exists avatar text;
 
 -- ---------- Guests: one-off visitors play and pay but stay off the leaderboard ----------
 alter table members add column if not exists guest boolean not null default false;
+
+-- Next: run 004_member_guard.sql (only admins change the guest flag).
