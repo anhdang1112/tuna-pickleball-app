@@ -52,14 +52,26 @@
     paddleSm: svg('<ellipse cx="10" cy="9" rx="5.6" ry="6.2" transform="rotate(-40 10 9)"/><path d="M13.6 13.4l5.4 5.4"/>'),
   };
 
-  // Round initial badge; the colour is fixed per member (from the id) so it never changes with rank.
-  const AV = [['#e3edfa', '#2b5a8a'], ['#ece6fa', '#5a4494'], ['#fbefd6', '#80600f'], ['#dff1e6', '#2c6643'], ['#fce7df', '#94462a'], ['#e7ece6', '#4b574e']];
-  function avatar(id, size = '') {
+  // Round avatar. Each player can pick an icon and a colour (member.avatar = "icon|colour index");
+  // otherwise it is their initial in a colour fixed by their id, so it never changes with rank.
+  const AV = [['#e3edfa', '#2b5a8a'], ['#ece6fa', '#5a4494'], ['#fbefd6', '#80600f'], ['#dff1e6', '#2c6643'], ['#fce7df', '#94462a'], ['#e7ece6', '#4b574e'],
+    ['#fde2e4', '#9b2c3b'], ['#dff3f2', '#1d6b6b'], ['#0f3d2e', '#c8f04a'], ['#18261f', '#f4c542']];
+  const AV_ICONS = ['🏓', '🎾', '🔥', '⚡', '👑', '🚀', '💎', '🍀', '🦊', '🐯', '🦁', '🐼', '🐨', '🐸', '🐵', '🦄', '🐉', '🦅', '🦈', '🐢', '🐝', '🍉', '🌶️', '😎', '🤠', '🐙', '🤖', '👻'];
+  function parseAvatar(a) {
+    const [icon, c] = String(a || '').split('|');
+    const color = c === '' || c == null || !AV[+c] ? null : +c;
+    return { icon: AV_ICONS.includes(icon) ? icon : '', color };
+  }
+  function avatarLook(id) {
+    const m = member(id), pick = parseAvatar(m && m.avatar);
     let h = 0;
     for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
-    const [bg, fg] = AV[Math.abs(h) % AV.length];
-    const n = nameOf(id).trim();
-    return `<span class="av ${size}" style="background:${bg};color:${fg}">${esc((n[0] || '?').toUpperCase())}</span>`;
+    const [bg, fg] = AV[pick.color != null ? pick.color : Math.abs(h) % 6];
+    return { bg, fg, icon: pick.icon, text: pick.icon || (nameOf(id).trim()[0] || '?').toUpperCase() };
+  }
+  function avatar(id, size = '') {
+    const a = avatarLook(id);
+    return `<span class="av ${size} ${a.icon ? 'emo' : ''}" style="background:${a.bg};color:${a.fg}">${esc(a.text)}</span>`;
   }
 
   const myGroups = () => (remote && me() && me().groups) || [];
@@ -723,12 +735,11 @@
         const rect = (x, yy, w, h, r, color) => { if (!paint) return; ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x, yy, w, h, r); ctx.fill(); };
         const avatarAt = (id, cx, cy, r, ring) => {
           if (!paint) return;
-          let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
-          const [bg, fg] = AV[Math.abs(h) % AV.length];
+          const look = avatarLook(id), bg = look.bg, fg = look.fg;
           if (ring) { ctx.fillStyle = ring; ctx.beginPath(); ctx.arc(cx, cy, r + 7, 0, Math.PI * 2); ctx.fill(); }
           ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-          font(800, Math.round(r * 0.9)); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText((nameOf(id).trim()[0] || '?').toUpperCase(), cx, cy + 2); ctx.textBaseline = 'alphabetic';
+          font(800, Math.round(r * (look.icon ? 1.05 : 0.9))); ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(look.text, cx, cy + (look.icon ? 4 : 2)); ctx.textBaseline = 'alphabetic';
         };
         const section = (title) => { y += 64; font(800, 34); text(title, P, y, C.ink); y += 26; };
 
@@ -866,12 +877,26 @@
     const invite = remote && isAdmin() ? `<button class="btn grow" data-act="copy-invite">${ICON.link} Copy invite link</button>` : '';
     return `${pageHead()}
       ${viewJoinRequests()}
-      ${add || invite ? `<div class="row">${add}${invite}</div>` : '<p class="muted small">Tap your name to add your bank account.</p>'}
+      ${add || invite ? `<div class="row">${add}${invite}</div>` : '<p class="muted small">Tap your name to pick your icon or add your bank account.</p>'}
       <div class="sec-row"><h2 class="sec">Members (${db.members.length})</h2>${remote ? `<span class="muted small">${linked} signed in</span>` : ''}</div>
       <div class="card list">${rows || '<p class="muted center">No members yet.</p>'}</div>`;
   }
 
   // Admins approve or decline people who opened the invite link.
+  // Icon + colour choice. Shown on the draft in the member form; saved with the member.
+  function viewAvatarPicker(m) {
+    const pick = parseAvatar(m.avatar);
+    let h = 0;
+    for (const c of String(m.id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+    const [bg, fg] = AV[pick.color != null ? pick.color : Math.abs(h) % 6];
+    const initial = ((m.name || '').trim()[0] || '?').toUpperCase();
+    const icons = ['', ...AV_ICONS].map((ic) => `<button class="ap-ic ${pick.icon === ic ? 'on' : ''}" data-act="pick-icon" data-v="${ic}" title="${ic ? '' : 'Use my initial'}">${ic || esc(initial)}</button>`).join('');
+    const colors = AV.map(([b, f], i) => `<button class="ap-col ${pick.color === i ? 'on' : ''}" data-act="pick-color" data-v="${i}" style="background:${b};color:${f}" aria-label="Colour ${i + 1}">●</button>`).join('');
+    return `<div class="ap"><span class="av xl ${pick.icon ? 'emo' : ''}" style="background:${bg};color:${fg}">${esc(pick.icon || initial)}</span>
+      <div class="grow"><small class="muted">Your icon</small><div class="ap-icons">${icons}</div>
+      <small class="muted">Colour</small><div class="ap-cols">${colors}</div></div></div>`;
+  }
+
   // Played a match, checked in to a session or booked one: deleting would change past results or costs.
   function memberUsed(id) {
     return db.matches.some((x) => x.teamA.includes(id) || x.teamB.includes(id))
@@ -901,6 +926,7 @@
     const saved = member(m.id), admin = isAdmin() && saved && !isMe(m.id);
     const banks = PB.BANKS.map(([bin, n]) => `<option value="${bin}" ${m.bank.bin === bin ? 'selected' : ''}>${n}</option>`).join('');
     return `<h2>${member(m.id) ? 'Edit member' : 'Add member'}</h2>
+      ${viewAvatarPicker(m)}
       <label>Name<input data-f="d.name" value="${esc(m.name)}" placeholder="e.g. Tuna"></label>
       <fieldset><legend>Bank account for payments (used when this player books the court)</legend>
         <label>Bank<select data-f="d.bin"><option value="">– none –</option>${banks}</select></label>
@@ -967,6 +993,7 @@
       <p>${esc(me().email || '')}<br>In this group as <b>${esc(m ? m.name : '?')}</b> · ${isAdmin() ? 'admin' : 'member'}</p>
       <div class="row wrap">
         ${isAdmin() ? '<button class="btn" data-act="copy-invite">🔗 Copy invite link</button>' : ''}
+        ${m ? `<button class="btn" data-act="edit-member" data-id="${m.id}">${avatar(m.id, 'sm')} My icon &amp; profile</button>` : ''}
         <button class="btn" data-act="groups">👥 Groups (${myGroups().length})</button>
         <button class="btn" data-act="logout">Sign out</button>
       </div>
@@ -1184,6 +1211,7 @@
       if (!canEditMember(member(el.dataset.id))) { act.player(el); return; } const m = member(el.dataset.id); ui.modal = { type: 'member', draft: JSON.parse(JSON.stringify(Object.assign({ bank: { bin: '', account: '', name: '' } }, m))) }; render(); },
     'save-member': () => {
       const d = ui.modal.draft; d.name = d.name.trim();
+      if (d.avatar === '|') d.avatar = '';
       if (!d.name) { toast('Enter a name'); return; }
       if (db.members.some((m) => m.id !== d.id && m.name.toLowerCase() === d.name.toLowerCase())) { toast('Another member already has this name'); return; }
       const i = db.members.findIndex((m) => m.id === d.id);
@@ -1205,6 +1233,8 @@
       }
       Store.deleteSession(s.id).then((fresh) => { db = fresh; ui.sessionId = null; toast('Session deleted'); render(); }, (e) => toast(e.message));
     },
+    'pick-icon': (el) => { const d = ui.modal.draft, p = parseAvatar(d.avatar); d.avatar = `${el.dataset.v}|${p.color == null ? '' : p.color}`; renderModal(); },
+    'pick-color': (el) => { const d = ui.modal.draft, p = parseAvatar(d.avatar); d.avatar = `${p.icon}|${el.dataset.v}`; renderModal(); },
     'remove-member': () => {
       const m = member(ui.modal.draft.id);
       if (!m || isMe(m.id) || !isAdmin()) return;

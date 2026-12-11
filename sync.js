@@ -26,7 +26,7 @@
     db.members.forEach((m) => put('members', {
       id: m.id, group_id: gid, user_id: m.userId || null, name: m.name, role: m.role || 'member', level: m.level,
       bank_bin: (m.bank && m.bank.bin) || null, bank_account: (m.bank && m.bank.account) || null,
-      bank_name: (m.bank && m.bank.name) || null, active: m.active !== false,
+      bank_name: (m.bank && m.bank.name) || null, active: m.active !== false, avatar: m.avatar || null,
     }));
     db.sessions.forEach((s) => {
       put('sessions', { id: s.id, group_id: gid, play_date: s.date, venue: s.venue || null, outdoor: !!s.outdoor, booker_id: s.bookerId || null,
@@ -59,7 +59,7 @@
       settings: Object.assign({}, defaults || {}, g.settings || {}),
       members: r.members.slice().sort(byCreated).map((m) => ({
         id: m.id, name: m.name, level: m.level, active: m.active !== false, role: m.role, userId: m.user_id || null,
-        bank: { bin: m.bank_bin || '', account: m.bank_account || '', name: m.bank_name || '' },
+        bank: { bin: m.bank_bin || '', account: m.bank_account || '', name: m.bank_name || '' }, avatar: m.avatar || '',
       })),
       sessions: [], matches: [],
     };

@@ -50,6 +50,8 @@ node --test tests/logic.test.js tests/sync.test.js
   (tab có chấm đỏ đếm số yêu cầu).
 - Thành viên: admin **Delete** được người chưa chơi trận / chưa vào buổi nào; người đã có lịch sử thì **Remove from group**
   (mất quyền vào nhóm, thành inactive, lịch sử trận và tiền giữ nguyên).
+- Icon: mỗi người tự chọn icon (emoji) + màu trong form thành viên (hoặc Settings > My icon & profile);
+  lưu ở `members.avatar` dạng `icon|màu`. Chưa chọn thì dùng chữ cái đầu của tên.
 - Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
   thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.

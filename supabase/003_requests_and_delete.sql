@@ -110,3 +110,6 @@ begin
 end $$;
 
 grant execute on function delete_session(uuid) to authenticated;
+
+-- ---------- Avatars: each player picks an icon and colour ("icon|colour index") ----------
+alter table members add column if not exists avatar text;

@@ -435,3 +435,15 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .danger-zone p { margin: 6px 0 0; }
 .del-session { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 26px 0 8px; text-align: center; }
 .btn.danger-ghost { background: none; border: 1px solid #e9c4bf; color: var(--danger); }
+
+/* Avatar picker */
+.av.emo { font-size: 1.25em; font-weight: 400; line-height: 1; }
+.av.sm.emo { font-size: 13px; }
+.ap { display: flex; gap: 14px; align-items: flex-start; margin: 4px 0 14px; }
+.ap .av.xl { font-size: 30px; }
+.ap .av.xl.emo { font-size: 34px; }
+.ap-icons, .ap-cols { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.ap-ic { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; font-weight: 700; color: var(--ink); }
+.ap-ic.on { border: 2px solid var(--brand); background: #f3f9e6; }
+.ap-col { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); font-size: 12px; cursor: pointer; padding: 0; }
+.ap-col.on { box-shadow: 0 0 0 2px var(--brand); }
