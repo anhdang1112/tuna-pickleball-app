@@ -53,7 +53,9 @@ node --test tests/logic.test.js tests/sync.test.js
 - Thành viên: admin **Delete** được người chưa chơi trận / chưa vào buổi nào; người đã có lịch sử thì **Remove from group**
   (mất quyền vào nhóm, thành inactive, lịch sử trận và tiền giữ nguyên).
 - Icon: mỗi người tự chọn icon (emoji) + màu trong form thành viên (hoặc Settings > My icon & profile);
-  lưu ở `members.avatar` dạng `icon|màu`. Chưa chọn thì dùng chữ cái đầu của tên.
+  lưu ở `members.avatar` dạng `icon|màu` (icon là tên file trong `avatars/`, ví dụ `fox|8`). Chưa chọn thì dùng chữ cái đầu của tên.
+  Icon: Fluent Emoji 3D của Microsoft (MIT, xem `avatars/LICENSE.txt`), 2 nhóm Ngầu / Dễ thương, ảnh WebP 128px.
+  Icon emoji cũ (trước bản 0.8.0) tự đổi sang icon gần nhất (`AV_OLD` trong app.js).
 - Tạo buổi: **+ New session** mở form chọn ngày, sân, người đặt sân và **người chơi** (bấm theo thứ tự đến; có nút
   "Same as last session"). Không còn bước check-in; sửa danh sách ở tab Players của buổi.
   Người mới (khách giao lưu): gõ tên ở ô "New player" trong form hoặc "Someone new?" ở tab Players → thành member mới

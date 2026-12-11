@@ -340,6 +340,8 @@
     '{0} signed in': '{0} đã đăng nhập',
     'Use my initial': 'Dùng chữ cái đầu',
     'Your icon': 'Biểu tượng',
+    'Cool': 'Ngầu',
+    'Cute': 'Dễ thương',
     'Colour': 'Màu',
     'Colour {0}': 'Màu {0}',
     'Edit member': 'Sửa thành viên',
