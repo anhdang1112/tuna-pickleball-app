@@ -206,3 +206,25 @@ test('everyone starts at the same rating whatever level is stored', () => {
   const { rating } = PB.computeRatings(members, []);
   assert.deepEqual(rating, { a: 1000, b: 1000, c: 1000 });
 });
+
+test('equal ratings are ranked by head-to-head, otherwise they share the place', () => {
+  const mt = (id, A, B, w) => ({ id, teamA: A, teamB: B, winner: w, playedAt: id });
+  const val = { a: 1100, b: 980, c: 980, d: 900 };
+  // b beat c twice, c beat b once (b also partnered c once – that does not count)
+  const ms = [mt('1', ['b'], ['c'], 'A'), mt('2', ['b', 'a'], ['c', 'd'], 'A'), mt('3', ['c'], ['b'], 'A'), mt('4', ['b', 'c'], ['a', 'd'], 'B')];
+  const r = PB.rankByValue(['c', 'd', 'b', 'a'], (id) => val[id], ms);
+  assert.deepEqual(r.map((x) => [x.id, x.place]), [['a', 1], ['b', 2], ['c', 3], ['d', 4]]);
+  assert.ok(r[1].byH2H && !r[1].tied);
+  // never met -> shared place
+  const r2 = PB.rankByValue(['b', 'c'], (id) => val[id], []);
+  assert.deepEqual(r2.map((x) => x.place), [1, 1]);
+  assert.ok(r2[0].tied && !r2[0].byH2H);
+});
+
+test('three-way tie uses the mini league between the tied players', () => {
+  const mt = (id, A, B, w) => ({ id, teamA: [A], teamB: [B], winner: w, playedAt: id });
+  // x beat y and z; y beat z -> x, y, z
+  const ms = [mt('1', 'x', 'y', 'A'), mt('2', 'x', 'z', 'A'), mt('3', 'y', 'z', 'A')];
+  const r = PB.rankByValue(['z', 'y', 'x'], () => 1000, ms);
+  assert.deepEqual(r.map((x) => x.id + x.place), ['x1', 'y2', 'z3']);
+});

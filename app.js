@@ -480,15 +480,25 @@
       if (range.from && !rec[m.id].games) return;
       ranked.push(m);
     });
-    const byRating = ranked.slice().sort((a, b) => calc.rating[b.id] - calc.rating[a.id]);
+    // By rating: equal ratings are split by head-to-head record (logic.js rankByValue).
+    const ratingOrder = PB.rankByValue(ranked.map((m) => m.id), (id) => calc.rating[id], db.matches);
+    const byRating = ratingOrder.map((r) => member(r.id));
+    const ratingPlace = {}, h2h = {};
+    ratingOrder.forEach((r) => { ratingPlace[r.id] = r.place; if (r.byH2H) h2h[r.id] = true; });
     const key = {
       rating: (m) => calc.rating[m.id], winRate: (m) => rec[m.id].winRate, wins: (m) => rec[m.id].wins, games: (m) => rec[m.id].games,
     }[ui.sort];
-    ranked.sort((a, b) => key(b) - key(a) || calc.rating[b.id] - calc.rating[a.id]);
-    // Equal values share a place (1, 2, 2, 4).
     const place = {};
-    ranked.forEach((m, i) => { place[m.id] = i && key(m) === key(ranked[i - 1]) ? place[ranked[i - 1].id] : i + 1; });
-    return { rec, change, ranked, byRating, fresh, place, key };
+    if (ui.sort === 'rating') {
+      ranked.splice(0, ranked.length, ...byRating);
+      Object.assign(place, ratingPlace);
+    } else {
+      const pos = (m) => byRating.indexOf(m);
+      ranked.sort((a, b) => key(b) - key(a) || pos(a) - pos(b));
+      // Equal values share a place (1, 2, 2, 4).
+      ranked.forEach((m, i) => { place[m.id] = i && key(m) === key(ranked[i - 1]) ? place[ranked[i - 1].id] : i + 1; });
+    }
+    return { rec, change, ranked, byRating, ratingPlace, h2h, fresh, place, key };
   }
 
   function periodLabel() {
@@ -511,7 +521,7 @@
     const mine = me() && member(me().memberId);
     let you = '';
     if (mine) {
-      const id = mine.id, r = R.rec[id], ch = R.change(id), pos = R.byRating.findIndex((m) => m.id === id);
+      const id = mine.id, r = R.rec[id], ch = R.change(id), pos = R.byRating.findIndex((m) => m.id === id) >= 0 ? R.ratingPlace[id] - 1 : -1;
       you = `<section class="card you" data-act="player" data-id="${id}">
         <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">You · ${periodLabel()}</small>
           <div class="you-name">${esc(mine.name)}</div></div>
@@ -529,7 +539,7 @@
     const top = R.byRating.slice(0, 3);
     const stage = podium(top.map((m, i) => {
       const r = R.rec[m.id], ch = R.change(m.id);
-      return { id: m.id, place: i + 1, value: Math.round(calc.rating[m.id]), sub: `${r.wins}W – ${r.losses}L`,
+      return { id: m.id, place: R.ratingPlace[m.id], value: Math.round(calc.rating[m.id]), sub: `${r.wins}W – ${r.losses}L`,
         extra: `<small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small>` };
     }));
     const podiumSec = stage ? `<section><h2 class="sec">Top rating · ${periodLabel()}</h2>${stage}</section>` : '';
@@ -561,7 +571,7 @@
       const r = R.rec[m.id], [v, sub, cls] = value(m), p = R.place[m.id];
       return `<button class="rk-row" data-act="player" data-id="${m.id}">
         <span class="rk-no ${p <= 3 ? 'rk-top' : ''}">${p}</span>${avatar(m.id)}
-        <span class="grow rk-who"><b>${esc(m.name)}${r.streak >= 3 ? ' 🔥' : ''}${isMe(m.id) ? ' <span class="tag mini">you</span>' : ''}</b>
+        <span class="grow rk-who"><b>${esc(m.name)}${r.streak >= 3 ? ' 🔥' : ''}${isMe(m.id) ? ' <span class="tag mini">you</span>' : ''}${ui.sort === 'rating' && R.h2h[m.id] ? ' <span class="tag mini" title="Same rating – ranked by head-to-head">H2H</span>' : ''}</b>
           <small>${r.wins}W – ${r.losses}L · ${r.games} ${r.games === 1 ? 'match' : 'matches'} · ${r.sessions} ${r.sessions === 1 ? 'session' : 'sessions'}</small></span>
         <span class="rk-val"><b>${v}</b><small class="${cls}">${sub}</small></span></button>`;
     }).join('');
@@ -894,6 +904,7 @@
         <li><b>Win: +${win}</b> · <b>Loss: −${win}</b> for every player on the team.</li>
         <li>Each player’s first <b>${E.newGames} matches</b> count <b>±${winNew}</b> so new players find their level faster.</li>
         <li>The opponents’ rating and the score margin do not matter: 11–9 and 11–0 are worth the same.</li>
+        <li><b>Equal ratings</b> are ranked by head-to-head: wins minus losses in matches where those players faced each other. Still equal = shared place.</li>
         <li>Players appear on the leaderboard after <b>${E.hideUntil} matches</b>.</li>
       </ol>
       <h4>Examples (players past their first ${E.newGames} matches)</h4>

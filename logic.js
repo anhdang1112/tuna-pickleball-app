@@ -220,6 +220,34 @@
     return { aWins, bWins };
   }
 
+  // Rank ids by value (highest first). Players with the same value are split by their record against
+  // each other (wins minus losses in matches where they were opponents, like a mini league, so it also
+  // works for 3+ tied players). Still equal -> same place.
+  // Returns [{ id, place, tied, byH2H }] in display order.
+  function rankByValue(ids, valueOf, matches) {
+    const v = (id) => Math.round(valueOf(id) * 1000) / 1000;
+    const sorted = ids.slice().sort((a, b) => v(b) - v(a));
+    const out = [];
+    for (let i = 0; i < sorted.length;) {
+      let j = i;
+      while (j + 1 < sorted.length && v(sorted[j + 1]) === v(sorted[i])) j++;
+      const group = sorted.slice(i, j + 1), h2h = {};
+      group.forEach((id) => { h2h[id] = 0; });
+      group.forEach((a, x) => group.slice(x + 1).forEach((b) => {
+        const r = headToHead(a, b, matches);
+        h2h[a] += r.aWins - r.bWins; h2h[b] += r.bWins - r.aWins;
+      }));
+      group.sort((a, b) => h2h[b] - h2h[a]);
+      const split = group.length > 1 && group.some((id) => h2h[id] !== h2h[group[0]]);
+      group.forEach((id, k) => {
+        const same = k && h2h[id] === h2h[group[k - 1]];
+        out.push({ id, place: same ? out[out.length - 1].place : i + k + 1, tied: group.length > 1 && group.some((o) => o !== id && h2h[o] === h2h[id]), byH2H: split });
+      });
+      i = j + 1;
+    }
+    return out;
+  }
+
   // Rating gained or lost inside a period. history: computeRatings().history[id]; start: the
   // member's starting rating. No period -> change since the very first match.
   function ratingChange(history, start, range) {
@@ -417,7 +445,7 @@
 
   const api = {
     ELO, DEFAULT_SETTINGS, BANKS, BADGES, badges,
-    expected, computeRatings, sortMatches,
+    expected, computeRatings, rankByValue, sortMatches,
     winnerFromScore, checkScore, hasScore,
     queueOrder, balanceTeams, suggestNext,
     memberStats, headToHead, recordStats, periodRange, ratingChange, highlights, sessionStandings,
