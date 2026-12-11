@@ -23,7 +23,7 @@
   let db = null;
   let gate = { state: 'loading' }; // login / nogroup / join / error screens before the app itself
   const remote = Store.mode === 'remote';
-  const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', offset: 0, sort: 'rating', form: null, modal: null };
+  const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', offset: 0, viewAs: (() => { try { return localStorage.getItem('kk-view-as') || ''; } catch (_) { return ''; } })(), sort: 'rating', form: null, modal: null };
   let calc = null, bdg = null;
 
   /* ---------- helpers ---------- */
@@ -113,7 +113,7 @@
   }
 
   /* ---------- render ---------- */
-  const TAB_LABELS = { session: () => t('Sessions'), dash: () => t('Dashboard'), members: () => t('Members'), settings: () => t('Settings') };
+  const TAB_LABELS = { session: () => t('Sessions'), me: () => t('Me'), dash: () => t('Dashboard'), members: () => t('Members'), settings: () => t('Settings') };
   function render() {
     document.documentElement.lang = I18N.lang;
     document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
@@ -127,7 +127,7 @@
     const reqs = isAdmin() ? (db.joinRequests || []).length : 0;
     $('#tabs [data-tab="members"]').dataset.dot = reqs ? String(reqs) : '';
     document.title = db.group.name + ' · Kitchen King';
-    const views = { session: viewSession, dash: viewDashboard, members: viewMembers, settings: viewSettings };
+    const views = { session: viewSession, me: viewMe, dash: viewDashboard, members: viewMembers, settings: viewSettings };
     $('#view').innerHTML = views[ui.tab]();
     renderModal();
   }
@@ -603,6 +603,17 @@
     return days[0] || '';
   }
 
+  // This month / This year / All time, with ‹ › to step back through months or years.
+  function periodBar(range) {
+    const chip = (v, label) => `<button class="seg ${ui.period === v ? 'on' : ''}" data-act="period" data-v="${v}">${label}</button>`;
+    const first = firstDay();
+    const nav = ui.period === 'all' ? '' : `<div class="per-nav">
+        <button class="btn icon" data-act="per-step" data-v="1" ${!first || first >= range.from ? 'disabled' : ''} aria-label="${t('Earlier')}">‹</button>
+        <b>${periodLabel()}</b>
+        <button class="btn icon" data-act="per-step" data-v="-1" ${ui.offset > 0 ? '' : 'disabled'} aria-label="${t('Later')}">›</button></div>`;
+    return `<div class="segs seg-group">${chip('month', t('This month'))}${chip('year', t('This year'))}${chip('all', t('All time'))}</div>${nav}`;
+  }
+
   function viewDashboard() {
     const range = PB.periodRange(ui.period, periodDate());
     const inP = (iso) => !range.from || (iso >= range.from && iso < range.to);
@@ -613,24 +624,6 @@
     const money = sessions.reduce((t, s) => t + sessionTotal(s), 0);
     const chip = (act, v, cur, label) => `<button class="seg ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`;
     const kpi = (label, v, icon) => `<div class="kpi"><small>${icon} ${label}</small><b>${v}</b></div>`;
-
-    // You
-    const mine = me() && member(me().memberId);
-    let you = '';
-    if (mine) {
-      const id = mine.id, r = R.rec[id], ch = R.change(id), pos = R.byRating.findIndex((m) => m.id === id) >= 0 ? R.ratingPlace[id] - 1 : -1;
-      you = `<section class="card you" data-act="player" data-id="${id}">
-        <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">${t('You')} · ${periodLabel()}</small>
-          <div class="you-name">${esc(mine.name)}</div></div>
-          <div class="you-rank">${pos >= 0 ? `<small>${t('Rank')}</small><b>#${pos + 1}</b>` : `<small>${t('Unranked')}</small><b>${R.games(id)}/${PB.ELO.hideUntil}</b>`}</div></div>
-        <div class="you-stats">
-          <div><small>${t('Rating')}</small><b>${Math.round(R.rating(id))}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)} ${changeWhen()}</small></div>
-          <div><small>${t('W–L')}</small><b>${r.wins}–${r.losses}</b><small class="muted">${r.games ? pct(r.winRate) : '–'}</small></div>
-          <div><small>${t('Streak')}</small><b>${streakText(r.streak)}</b><small class="muted">${L`best ${r.bestStreak}`}</small></div>
-        </div>
-        ${ratingChart(calc.history[id], startOf(id), range)}
-      </section>`;
-    }
 
     // Podium (top 3 by rating)
     const top = R.byRating.slice(0, 3);
@@ -675,18 +668,12 @@
         <span class="rk-val"><b>${v}</b><small class="${cls}">${sub}</small></span></button>`;
     }).join('');
     const fresh = R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${R.games(m.id)})</button>`).join(', ');
-    const first = firstDay();
-    const nav = ui.period === 'all' ? '' : `<div class="per-nav">
-        <button class="btn icon" data-act="per-step" data-v="1" ${!first || first >= range.from ? 'disabled' : ''} aria-label="${t('Earlier')}">‹</button>
-        <b>${periodLabel()}</b>
-        <button class="btn icon" data-act="per-step" data-v="-1" ${ui.offset > 0 ? '' : 'disabled'} aria-label="${t('Later')}">›</button></div>`;
     const colHead = ui.sort === 'rating' && rows ? `<div class="rk-cols"><span>${t('Player')}</span><span>${t('Rating')} · ± ${changeWhen()}</span></div>` : '';
 
     return `${pageHead()}
-      <div class="segs seg-group">${chip('period', 'month', ui.period, t('This month'))}${chip('period', 'year', ui.period, t('This year'))}${chip('period', 'all', ui.period, t('All time'))}</div>
-      ${nav}
+      ${periodBar(range)}
       <div class="kpis">${kpi(t('Sessions'), sessions.length, ICON.cal)}${kpi(t('Matches'), hl.matches, ICON.paddleSm)}${kpi(t('Players'), players, ICON.people)}${kpi(t('Court fees'), PB.formatVnd(money), ICON.coin)}</div>
-      ${you}${podiumSec}
+      ${podiumSec}
       ${tiles ? `<section><h2 class="sec">${t('Highlights')} · ${periodLabel()}</h2><div class="hls">${tiles}</div></section>` : ''}
       <section class="card board">
         <div class="board-head"><h2 class="sec">${ICON.chart} ${t('Leaderboard')}</h2><small class="muted">${periodLabel()} · ${cnt(hl.matches, t('match'), t('matches'))}</small></div>
@@ -723,6 +710,80 @@
       <label>${t('Head-to-head vs')}<select data-f="vs"><option value="">– ${t('choose')} –</option>${others}</select></label>
       ${h2h ? `<p class="center big">${esc(m.name)} <b>${h2h.aWins} – ${h2h.bWins}</b> ${esc(nameOf(vsId))}</p>` : ''}
       <button class="btn block" data-act="close">${t('Close')}</button>`;
+  }
+
+  /* ---------- Me: one player's own numbers on one screen ---------- */
+  // Online it is the signed-in member; on a device without accounts you pick whose numbers to see.
+  function myId() {
+    if (remote) { const m = me() && member(me().memberId); return m ? m.id : null; }
+    return member(ui.viewAs) ? ui.viewAs : null;
+  }
+
+  function viewMe() {
+    const id = myId();
+    const pick = remote ? '' : `<label>${t('Show the numbers of')}<select data-f="viewAs"><option value="">– ${t('choose')} –</option>${db.members
+      .filter((m) => m.active !== false).map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
+    if (!id) return `${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Pick a player to see their numbers.')}</p></div>`;
+    const m = member(id);
+    const range = PB.periodRange(ui.period, periodDate());
+    const R = rankData(range);
+    const r = R.rec[id], ch = R.change(id), rating = Math.round(R.rating(id));
+    const ranked = R.byRating.some((x) => x.id === id);
+    const rankBox = m.guest ? `<small>${t('Guest')}</small><b>–</b>`
+      : ranked ? `<small>${t('Rank')}</small><b>#${R.ratingPlace[id]}</b><small>${L`of ${R.byRating.length}`}</small>`
+      : `<small>${t('Unranked')}</small><b>${R.games(id)}/${PB.ELO.hideUntil}</b><small>${t('matches')}</small>`;
+    const hero = `<section class="me-hero">
+        <div class="me-top">${avatar(id, 'lg')}<div class="grow"><div class="me-name">${esc(m.name)}</div><small>${periodLabel()}</small></div>
+          <div class="me-rank">${rankBox}</div></div>
+        <div class="me-rating"><b>${rating}</b><span class="${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${sign(ch)} ${changeWhen()}</span></div>
+        <div class="me-mini"><span><b>${r.wins}–${r.losses}</b> ${t('W–L')}</span><span><b>${r.games ? pct(r.winRate) : '–'}</b> ${t('Win %')}</span><span><b>${streakText(r.streak)}</b> ${t('Streak')}</span></div>
+      </section>`;
+    const box = (label, v) => `<div class="stat"><small>${label}</small><b>${v}</b></div>`;
+    const stats = `<div class="stats">${box(t('Matches'), r.games)}${box(t('Sessions'), r.sessions)}${box(t('Best win streak'), r.bestStreak)}
+      ${box(t('Points for–against'), `${r.pointsFor}–${r.pointsAgainst}`)}${box(t('Point diff'), sign(r.pointDiff))}${box(t('Badges'), `${Object.keys(bdg.earned[id]).length}/${PB.BADGES.length}`)}</div>`;
+
+    // Money: what I still owe, and what others still owe me as the booker (open and closed sessions).
+    let owe = 0, oweN = 0, owed = 0;
+    const oweList = [];
+    db.sessions.forEach((s) => {
+      const total = sessionTotal(s);
+      if (!total || !s.attendees.length) return;
+      const share = PB.sharePerPerson(total, s.attendees.length);
+      if (s.bookerId === id) owed += share * unpaidIds(s).length;
+      else if (s.attendees.some((a) => a.id === id) && !s.paid[id]) { owe += share; oweN++; oweList.push(s); }
+    });
+    const money = `<section class="card me-money">
+        <div class="${owe ? 'warn' : 'ok'}"><small>${t('You owe')}</small><b>${owe ? PB.formatVnd(owe) : t('Nothing')}</b>${owe ? `<small>${cnt(oweN, t('session'), t('sessions'))}</small>` : '<small>✓</small>'}</div>
+        <div><small>${t('Owed to you')}</small><b>${owed ? PB.formatVnd(owed) : '–'}</b><small>${t('as the court booker')}</small></div>
+      </section>
+      ${oweList.slice(0, 3).map((s) => `<button class="card item me-owe" data-act="open-session" data-id="${s.id}">
+        <span class="grow"><b>${weekday(s.date)} ${ddmm(s.date).slice(0, 5)}</b>${s.venue ? ` · ${esc(s.venue)}` : ''}<small>${L`Pay ${PB.formatVnd(PB.sharePerPerson(sessionTotal(s), s.attendees.length))} to ${nameOf(s.bookerId)}`}</small></span><span class="chev">›</span></button>`).join('')}`;
+
+    // Last 5 matches with the rating each one moved.
+    const mine = PB.sortMatches(db.matches.filter((x) => x.winner && (x.teamA.includes(id) || x.teamB.includes(id)))).reverse().slice(0, 5);
+    const names = (ids) => ids.map((x) => esc(nameOf(x))).join(' & ');
+    const recent = mine.map((x) => {
+      const side = x.teamA.includes(id) ? 'A' : 'B', won = x.winner === side;
+      const mates = (side === 'A' ? x.teamA : x.teamB).filter((p) => p !== id), opp = side === 'A' ? x.teamB : x.teamA;
+      const d = Math.round(((calc.deltas[x.id] || {})[id]) || 0);
+      const score = PB.hasScore(x.scoreA, x.scoreB) ? (side === 'A' ? `${x.scoreA}–${x.scoreB}` : `${x.scoreB}–${x.scoreA}`) : '';
+      return `<div class="me-match"><span class="res ${won ? 'w' : 'l'}">${won ? t('W') : t('L')}</span>
+        <span class="grow">${mates.length ? `${t('with')} <b>${names(mates)}</b> ` : ''}${t('vs')} ${names(opp)}<small>${ddmm(x.playedAt.slice(0, 10)).slice(0, 5)}${score ? ` · ${score}` : ''}</small></span>
+        <b class="${d > 0 ? 'up' : d < 0 ? 'down' : 'muted'}">${sign(d)}</b></div>`;
+    }).join('');
+
+    const st = PB.memberStats(id, db.matches, db.members.map((x) => x.id));
+    const duo = (label, icon, x, line) => `<div class="me-duo"><span>${icon}</span><small>${label}</small>${x ? `<b>${esc(nameOf(x.id))}</b><small>${line(x)}</small>` : `<b class="muted">${t('none yet')}</b>`}</div>`;
+    const duos = `<div class="me-duos">${duo(t('Best partner'), '🤝', st.bestPartner, (x) => L`won ${x.wins} of ${x.games}`)}${duo(t('Nemesis'), '😈', st.nemesis, (x) => L`lost ${x.losses} of ${x.games}`)}</div>`;
+
+    return `${pick}${periodBar(range)}
+      ${hero}
+      ${stats}
+      ${money}
+      <section class="card"><h3>${t('Rating')}</h3>${ratingChart(calc.history[id], startOf(id), range)}</section>
+      ${duos}
+      ${recent ? `<section class="card"><h3>${t('Recent matches')}</h3>${recent}</section>` : ''}
+      ${m.guest ? '' : badgeGrid(id)}`;
   }
 
   // Earned badges first (bright, with how many times), then the ones still to get (dim, with progress).
@@ -1353,7 +1414,7 @@
       db.sessions.push(s); ui.sessionId = s.id; ui.sub = s.attendees.length ? 'matches' : 'people'; ui.modal = null;
       commit(t('Session created'));
     },
-    'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
+    'open-session': (el) => { ui.tab = 'session'; ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
     'close-session': () => {
       const s = session(ui.sessionId);
       if (!closeChecks(s, sessionMatches(s.id)).every((c) => c.ok)) return;
@@ -1675,6 +1736,7 @@
       commit();
     }
     else if (f === 'vs') { ui.modal.vs = val; renderModal(); }
+    else if (f === 'viewAs') { ui.viewAs = val; try { localStorage.setItem('kk-view-as', val); } catch (_) { /* private mode */ } render(); }
     else if (d && f.startsWith('d.')) {
       const k = f.slice(2);
       if (k === 'bin') d.bank.bin = val; else if (k === 'account') d.bank.account = val.replace(/\s/g, '');

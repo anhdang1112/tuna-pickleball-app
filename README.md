@@ -63,6 +63,10 @@ node --test tests/logic.test.js tests/sync.test.js
 - Khách (guest): nút **+ Guest** khi thêm người mới trong buổi, hoặc tick Guest trong form thành viên (`members.guest`).
   Khách vẫn vào hàng chờ, ghi trận, chia tiền và làm thay đổi rating người khác, nhưng không lên bảng xếp hạng,
   bục top 3, mục nổi bật hay huy hiệu. Bỏ tick là thành người chơi chính thức (giữ nguyên lịch sử).
+- Tab **Của tôi** (`viewMe`): số liệu riêng của người đang đăng nhập – hạng, điểm, ± trong kỳ, T–B, % thắng, chuỗi;
+  ô số liệu theo kỳ; tiền cần trả / người khác nợ (khi đặt sân, bấm để mở buổi); biểu đồ điểm; cặp ăn ý & khắc tinh;
+  5 trận gần nhất kèm điểm +/−; huy hiệu. Bản offline (không tài khoản) có ô "Xem số liệu của" để chọn người.
+  Tab **Tổng quan** chỉ còn thông tin chung của nhóm. Chọn kỳ (`periodBar`) dùng chung cho hai tab.
 - Cài đặt: thẻ hồ sơ (chạm để sửa icon/ngân hàng), một danh sách nút (Cài app, Nhóm, Sao lưu, Đăng xuất; link mời nằm ở tab Thành viên, theo nhóm đang chọn),
   "Cách tính điểm" thu gọn (`<details>`). Đổi tên nhóm: chạm vào tên nhóm ở đầu trang (admin).
 - Cài app: dòng "Cài app về máy" trong Cài đặt khi mở bằng trình duyệt. Chrome/Edge/Android dùng `beforeinstallprompt`;
