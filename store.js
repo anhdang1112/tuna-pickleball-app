@@ -47,6 +47,7 @@
 
   /* ---------- start-up ---------- */
   // Returns { state: 'ready', db } | { state: 'login' } | { state: 'nogroup', user } | { state: 'join', code, info }
+  //       | { state: 'pending', requests } (waiting for an admin to approve a join request)
   async function start(h) {
     handlers = h || {};
     if (!wantsRemote) return { state: 'ready', db: loadLocal() };
@@ -65,11 +66,16 @@
     if (code) {
       const info = check(await sb.rpc('join_info', { p_code: code }));
       if (!info) throw new Error('This invite link is wrong or has changed. Ask your group admin for a new one.');
-      if (!mine.some((m) => m.group_id === info.group_id)) return { state: 'join', user, code, info };
+      if (!mine.some((m) => m.group_id === info.group_id)) {
+        const waiting = (await myRequests()).filter((r) => r.group_id === info.group_id);
+        if (waiting.length) return { state: 'pending', user, requests: waiting, code };
+        return { state: 'join', user, code, info };
+      }
       localStorage.setItem(GROUP_KEY, info.group_id);
       history.replaceState(null, '', location.pathname);
     }
-    if (!mine.length) return { state: 'nogroup', user };
+    const pendingReqs = await myRequests();
+    if (!mine.length) return pendingReqs.length ? { state: 'pending', user, requests: pendingReqs } : { state: 'nogroup', user };
     const pick = mine.find((m) => m.group_id === localStorage.getItem(GROUP_KEY)) || mine[0];
     gid = pick.group_id;
     // Every group this account plays in (one person can be in several), for the group switcher.
@@ -77,7 +83,7 @@
     const groups = mine.map((m) => ({ id: m.group_id, role: m.role, name: (names.find((g) => g.id === m.group_id) || {}).name || 'Group' }))
       .sort((a, b) => a.name.localeCompare(b.name));
     localStorage.setItem(GROUP_KEY, gid);
-    api.me = { userId: user.id, email: user.email, memberId: pick.id, role: pick.role, groupId: gid, groups };
+    api.me = { userId: user.id, email: user.email, memberId: pick.id, role: pick.role, groupId: gid, groups, pending: pendingReqs };
     const db = await fetchAll();
     subscribe();
     return { state: 'ready', db };
@@ -90,9 +96,9 @@
 
   async function fetchAll() {
     const q = (t) => sb.from(t).select('*').eq('group_id', gid);
-    const [group, members, sessions, attendees, expenses, matches, players] = await Promise.all([
+    const [group, members, sessions, attendees, expenses, matches, players, requests] = await Promise.all([
       sb.from('groups').select('*').eq('id', gid).single(), q('members'), q('sessions'), q('session_attendees'),
-      q('expenses'), q('matches'), q('match_players'),
+      q('expenses'), q('matches'), q('match_players'), q('join_requests').order('created_at'),
     ]);
     const db = root.Sync.hydrate({
       group: check(group), members: check(members), sessions: check(sessions), session_attendees: check(attendees),
@@ -101,6 +107,8 @@
     const meRow = db.members.find((m) => m.userId === api.me.userId);
     if (meRow) { api.me.memberId = meRow.id; api.me.role = meRow.role; }
     snapshot = root.Sync.flatten(db);
+    // Join requests are only visible to admins; they are not part of the synced data.
+    db.joinRequests = (requests.data || []).map((r) => ({ id: r.id, memberId: r.member_id, newName: r.new_name, email: r.email, at: r.created_at }));
     return db;
   }
 
@@ -184,10 +192,31 @@
     localStorage.setItem(GROUP_KEY, id);
     location.replace(location.pathname);
   }
-  async function claim(code, memberId, newName) {
-    const g = check(await sb.rpc('claim_member', { p_code: code, p_member_id: memberId || null, p_new_name: newName || null }));
-    localStorage.setItem(GROUP_KEY, g);
-    location.replace(location.pathname);
+  // Ask to join (an admin approves). Already a member -> straight in.
+  async function requestJoin(code, memberId, newName) {
+    const res = check(await sb.rpc('request_join', { p_code: code, p_member_id: memberId || null, p_new_name: newName || null }));
+    if (res === 'member') { location.replace(location.pathname + '?join=' + encodeURIComponent(code)); return 'member'; }
+    return res;
+  }
+  async function myRequests() {
+    const res = await sb.rpc('my_join_requests');
+    return res.error ? [] : res.data || [];
+  }
+  async function cancelRequest(id) {
+    check(await sb.from('join_requests').delete().eq('id', id));
+  }
+  // Deleting a session runs on the server (it also removes costs a member could not delete row by row).
+  async function deleteSession(id) {
+    await queue;
+    check(await sb.rpc('delete_session', { p_id: id }));
+    return fetchAll();
+  }
+  // Admin side.
+  async function approveRequest(id) {
+    check(await sb.rpc('approve_request', { p_id: id }));
+  }
+  async function declineRequest(id) {
+    if (!check(await sb.from('join_requests').delete().eq('id', id).select()).length) throw new Error('This request no longer exists');
   }
   // Invite links always point at the public site, even when the app is opened from localhost.
   function inviteLink(db) {
@@ -237,7 +266,7 @@
 
   Object.assign(api, {
     start, save, reload, empty, uid, importJson, localLeftovers, mergeLocal, forgetLocal,
-    signInGoogle, signInEmail, verifyCode, signOut, createGroup, switchGroup, claim, inviteLink,
+    signInGoogle, signInEmail, verifyCode, signOut, createGroup, switchGroup, requestJoin, myRequests, deleteSession, cancelRequest, approveRequest, declineRequest, inviteLink,
     load: loadLocal,
   });
   root.Store = api;

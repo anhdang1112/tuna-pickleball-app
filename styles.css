@@ -419,3 +419,19 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .grp b, .grp small { display: block; }
 .grp small { color: var(--muted, #6b7770); font-size: 12px; }
 .grp-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand, #0f3d2e); color: #c8f04a; font-weight: 800; flex: none; }
+
+/* Join requests and member removal */
+.tabs button { position: relative; }
+.tabs button[data-dot]:not([data-dot=""])::after { content: attr(data-dot); position: absolute; top: 2px; left: calc(50% + 12px); min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; box-sizing: border-box; }
+.reqs { border: 1.5px solid var(--accent); }
+.reqs h3 { margin-top: 0; }
+.req { padding: 10px 0; border-top: 1px solid var(--line); }
+.req-who { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.req-mail { font-weight: 700; word-break: break-all; }
+.req-wait { display: flex; align-items: center; gap: 10px; }
+.req-wait small { display: block; }
+.grp.wait { cursor: default; }
+.danger-zone { margin: 14px 0 4px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.danger-zone p { margin: 6px 0 0; }
+.del-session { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 26px 0 8px; text-align: center; }
+.btn.danger-ghost { background: none; border: 1px solid #e9c4bf; color: var(--danger); }

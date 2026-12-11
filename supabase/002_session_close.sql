@@ -69,3 +69,5 @@ create trigger guard_closed before insert or update or delete on match_players
   for each row execute function guard_closed_child();
 
 grant execute on function session_is_closed(uuid) to authenticated;
+
+-- Next: run 003_requests_and_delete.sql (join requests, deleting a session).

@@ -86,6 +86,8 @@
     calc = PB.computeRatings(db.members, db.matches);
     bdg = PB.badges(db.members, db.matches, db.sessions, calc);
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+    const reqs = isAdmin() ? (db.joinRequests || []).length : 0;
+    $('#tabs [data-tab="members"]').dataset.dot = reqs ? String(reqs) : '';
     document.title = db.group.name + ' · Kitchen King';
     const mine = me() && member(me().memberId);
     $('#me-btn').hidden = false;
@@ -126,7 +128,14 @@
         <label class="grow">Venue<input data-f="s.venue" value="${esc(s.venue)}" placeholder="e.g. Cau Giay Court" ${dis}></label>
       </div>
       <div class="segs seg-group sub4">${sub('people', `Players (${s.attendees.length})`)}${sub('matches', `Matches (${ms.length})`)}${sub('rank', 'Summary')}${sub('money', 'Costs')}</div>
-      ${body}`;
+      ${body}
+      ${!closed && canDeleteSession(s, ms) ? `<div class="del-session"><button class="btn danger-ghost" data-act="del-session">🗑 Delete this session</button>
+        <small class="muted">${ms.length || s.attendees.length ? 'Removes its players, matches and costs. Ratings are recalculated.' : 'Created by mistake? This one is empty, so it is safe to delete.'}</small></div>` : ''}`;
+  }
+
+  // Admins delete any open session; others only an empty one (no players, no matches).
+  function canDeleteSession(s, ms) {
+    return isAdmin() || (!ms.length && !s.attendees.length);
   }
 
   // What must be true before a session can be closed.
@@ -856,14 +865,40 @@
     const add = isAdmin() ? '<button class="btn primary grow" data-act="new-member">+ Add member</button>' : '';
     const invite = remote && isAdmin() ? `<button class="btn grow" data-act="copy-invite">${ICON.link} Copy invite link</button>` : '';
     return `${pageHead()}
+      ${viewJoinRequests()}
       ${add || invite ? `<div class="row">${add}${invite}</div>` : '<p class="muted small">Tap your name to add your bank account.</p>'}
       <div class="sec-row"><h2 class="sec">Members (${db.members.length})</h2>${remote ? `<span class="muted small">${linked} signed in</span>` : ''}</div>
       <div class="card list">${rows || '<p class="muted center">No members yet.</p>'}</div>`;
   }
 
+  // Admins approve or decline people who opened the invite link.
+  // Played a match, checked in to a session or booked one: deleting would change past results or costs.
+  function memberUsed(id) {
+    return db.matches.some((x) => x.teamA.includes(id) || x.teamB.includes(id))
+      || db.sessions.some((x) => x.bookerId === id || x.attendees.some((a) => a.id === id));
+  }
+
+  function viewJoinRequests() {
+    const list = remote && isAdmin() ? db.joinRequests || [] : [];
+    if (!list.length) return '';
+    const rows = list.map((r) => {
+      const existing = r.memberId && member(r.memberId);
+      const who = existing ? `as <b>${esc(existing.name)}</b> <span class="muted">(existing player)</span>`
+        : `as <b>${esc(r.newName || '?')}</b> <span class="muted">(new player)</span>`;
+      return `<div class="req">
+        <div class="req-who"><span class="req-mail">${esc(r.email || 'Unknown account')}</span><span>wants to join ${who}</span>
+          <small class="muted">${r.at ? new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</small></div>
+        <div class="row"><button class="btn grow" data-act="decline-req" data-id="${r.id}">Decline</button>
+          <button class="btn primary grow" data-act="approve-req" data-id="${r.id}">Approve</button></div></div>`;
+    }).join('');
+    return `<section class="card reqs"><h3>🔔 Join requests (${list.length})</h3>
+      <p class="muted small">Only approve people you know. Approving links their account to that name, so their past matches and rating stay theirs.</p>${rows}</section>`;
+  }
+
   function viewMemberForm() {
     const m = ui.modal.draft;
-    const used = db.matches.some((x) => x.teamA.includes(m.id) || x.teamB.includes(m.id));
+    const used = memberUsed(m.id);
+    const saved = member(m.id), admin = isAdmin() && saved && !isMe(m.id);
     const banks = PB.BANKS.map(([bin, n]) => `<option value="${bin}" ${m.bank.bin === bin ? 'selected' : ''}>${n}</option>`).join('');
     return `<h2>${member(m.id) ? 'Edit member' : 'Add member'}</h2>
       <label>Name<input data-f="d.name" value="${esc(m.name)}" placeholder="e.g. Tuna"></label>
@@ -874,8 +909,14 @@
       </fieldset>
       ${member(m.id) && isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.active" ${m.active !== false ? 'checked' : ''}> Active</label>` : ''}
       ${remote && isAdmin() && m.userId && !isMe(m.id) ? `<label class="row"><input type="checkbox" data-f="d.admin" ${m.role === 'admin' ? 'checked' : ''}> Admin (edit costs, delete matches, manage members)</label>` : ''}
+      ${admin && (used ? saved.userId || saved.active !== false : true) ? `<div class="danger-zone">
+        ${used
+          ? `<button class="btn danger block" data-act="remove-member">Remove from group</button>
+             <p class="muted small">${esc(saved.name)} has played or paid in this group, so their name stays in the match history and past costs. Removing signs their account out of this group and marks them inactive. Tick Active again later to bring them back.</p>`
+          : `<button class="btn danger block" data-act="del-member">Delete member</button>
+             <p class="muted small">${esc(saved.name)} has no matches or sessions yet, so they can be deleted completely${saved.userId ? ' (their account also loses access to this group)' : ''}.</p>`}
+      </div>` : ''}
       <div class="row">
-        ${member(m.id) && !used && isAdmin() && !m.userId ? '<button class="btn danger" data-act="del-member">Delete</button>' : ''}
         <button class="btn grow" data-act="close">Cancel</button>
         <button class="btn primary grow" data-act="save-member">Save</button>
       </div>`;
@@ -946,7 +987,9 @@
     }).join('');
     return `<h2>Your groups</h2>
       <p class="muted small">Play with different crews? Each group has its own members, sessions, ratings and money. To join someone else’s group, open the invite link their admin sends you.</p>
-      <div class="grp-list">${rows}</div>
+      <div class="grp-list">${rows}${(me().pending || []).map((r) => `<div class="grp wait">
+        <span class="grp-ic">⏳</span><span class="grow"><b>${esc(r.group_name)}</b><small>Waiting for an admin to approve (as ${esc(r.name || '?')})</small></span>
+        <button class="btn" data-act="cancel-req" data-id="${r.id}">Cancel</button></div>`).join('')}</div>
       <div class="row"><button class="btn grow" data-act="close">Close</button>
         <button class="btn primary grow" data-act="new-group">+ New group</button></div>`;
   }
@@ -997,11 +1040,22 @@
     if (g.state === 'join') {
       const names = g.info.members.map((m) => `<button class="chip" data-act="claim" data-id="${m.id}">${esc(m.name)}</button>`).join('');
       return `${logo}<p class="center">Join <b>${esc(g.info.name)}</b></p>
+        <p class="muted small center">Pick your name or add a new one. A group admin approves your request before you can see the group.</p>
         <div class="card"><h3>Which one is you?</h3>
           ${names ? `<div class="picker">${names}</div>` : '<p class="muted">No unclaimed names left.</p>'}</div>
         <div class="card"><h3>My name isn’t listed</h3>
           <label>Your name<input id="gate-name" placeholder="e.g. Tuna"></label>
-          <button class="btn primary block" data-act="claim-new">Join group</button></div>`;
+          <button class="btn primary block" data-act="claim-new">Ask to join</button></div>
+        <button class="btn block" data-act="logout">Sign out</button>`;
+    }
+    if (g.state === 'pending') {
+      const rows = g.requests.map((r) => `<div class="card req-wait"><div class="grow"><b>${esc(r.group_name)}</b>
+          <small class="muted">as ${esc(r.name || '?')} · waiting for an admin</small></div>
+        <button class="btn" data-act="cancel-req" data-id="${r.id}">Cancel</button></div>`).join('');
+      return `${logo}<p class="center">⏳ <b>Request sent.</b> A group admin needs to approve it. This page checks again by itself, or tap the button below.</p>
+        ${rows}
+        <button class="btn primary block" data-act="retry">Check again</button>
+        <button class="btn block" data-act="logout">Sign out</button>`;
     }
     return '';
   }
@@ -1014,7 +1068,9 @@
     'new-session': () => {
       const last = db.sessions.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0];
       const s = { id: Store.uid(), date: today(), venue: last ? last.venue : '', outdoor: false, bookerId: last ? last.bookerId : '',
-        attendees: [], expenses: [{ id: Store.uid(), label: 'Court fee', amount: 0 }], paid: {} };
+        attendees: [], expenses: [], paid: {} };
+      // Only an admin or the booker may add costs (database rule), so only they get the empty "Court fee" line.
+      if (!remote || canMoney(s)) s.expenses.push({ id: Store.uid(), label: 'Court fee', amount: 0 });
       db.sessions.push(s); ui.sessionId = s.id; ui.sub = 'people'; commit();
     },
     'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
@@ -1134,9 +1190,42 @@
       if (i >= 0) db.members[i] = d; else db.members.push(d);
       ui.modal = null; commit('Saved');
     },
+    'del-session': () => {
+      const s = session(ui.sessionId), ms = sessionMatches(s.id);
+      if (isClosed(s) || !canDeleteSession(s, ms)) return;
+      const what = [s.attendees.length && `${s.attendees.length} ${s.attendees.length === 1 ? 'player' : 'players'}`,
+        ms.length && `${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`, sessionTotal(s) && `costs of ${PB.formatVnd(sessionTotal(s))}`].filter(Boolean);
+      const msg = `Delete the session on ${ddmm(s.date)}${s.venue ? ' at ' + s.venue : ''}?` + (what.length ? `\n\nThis also deletes ${what.join(', ')}.${ms.length ? ' Ratings will be recalculated.' : ''}` : '') + '\n\nThis cannot be undone.';
+      if (!confirm(msg)) return;
+      if (!remote) {
+        db.matches = db.matches.filter((m) => m.sessionId !== s.id);
+        db.sessions = db.sessions.filter((x) => x.id !== s.id);
+        ui.sessionId = null; commit('Session deleted');
+        return;
+      }
+      Store.deleteSession(s.id).then((fresh) => { db = fresh; ui.sessionId = null; toast('Session deleted'); render(); }, (e) => toast(e.message));
+    },
+    'remove-member': () => {
+      const m = member(ui.modal.draft.id);
+      if (!m || isMe(m.id) || !isAdmin()) return;
+      if (!confirm(`Remove ${m.name} from the group? Their account loses access now; their matches and payments stay in the history.`)) return;
+      m.userId = null; m.role = 'member'; m.active = false;
+      ui.modal = null; commit(`${m.name} removed`);
+    },
+    'approve-req': (el) => {
+      el.disabled = true;
+      Store.approveRequest(el.dataset.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast('Approved – they can open the group now'); render(); },
+        (e) => { el.disabled = false; toast(e.message); });
+    },
+    'decline-req': (el) => {
+      const r = (db.joinRequests || []).find((x) => x.id === el.dataset.id);
+      if (!r || !confirm(`Decline the request from ${r.email || 'this account'}?`)) return;
+      Store.declineRequest(r.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast('Request declined'); render(); }, (e) => toast(e.message));
+    },
     'del-member': () => {
-      if (!confirm('Delete this member?')) return;
-      const id = ui.modal.draft.id;
+      const m = member(ui.modal.draft.id);
+      if (!m || memberUsed(m.id) || !confirm(`Delete ${m.name} completely? This cannot be undone.`)) return;
+      const id = m.id;
       db.members = db.members.filter((m) => m.id !== id);
       db.sessions.forEach((s) => { s.attendees = s.attendees.filter((a) => a.id !== id); });
       ui.modal = null; commit('Deleted');
@@ -1178,13 +1267,19 @@
       Store.createGroup(g, n).catch((e) => toast(e.message));
     },
     claim: (el) => {
-      if (!confirm(`Are you ${el.textContent.trim()}?`)) return;
-      Store.claim(gate.code, el.dataset.id, null).catch((e) => toast(e.message));
+      if (!confirm(`Are you ${el.textContent.trim()}? The admin will be asked to approve.`)) return;
+      Store.requestJoin(gate.code, el.dataset.id, null).then((r) => { if (r === 'pending') boot(); }, (e) => toast(e.message));
     },
     'claim-new': () => {
       const n = $('#gate-name').value.trim();
       if (!n) { toast('Enter your name'); return; }
-      Store.claim(gate.code, null, n).catch((e) => toast(e.message));
+      Store.requestJoin(gate.code, null, n).then((r) => { if (r === 'pending') boot(); }, (e) => toast(e.message));
+    },
+    'cancel-req': (el) => {
+      if (!confirm('Cancel this join request?')) return;
+      Store.cancelRequest(el.dataset.id).then(() => {
+        if (me()) { me().pending = (me().pending || []).filter((r) => r.id !== el.dataset.id); render(); } else boot();
+      }, (e) => toast(e.message));
     },
     'upload-local': () => {
       const left = Store.localLeftovers();
@@ -1211,7 +1306,7 @@
   };
 
   // Actions that change a session; refused once it is closed.
-  const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr']);
+  const SESSION_EDIT = new Set(['toggle-att', 'record', 'record-next', 'edit-match', 'save-match', 'save-next', 'del-match', 'add-exp', 'del-exp', 'toggle-paid', 'qr', 'del-session']);
   document.addEventListener('click', (e) => {
     if (e.target.closest('.rchart')) return; // tapping the chart reads values, it does not open the card
     const el = e.target.closest('[data-act], [data-tab]');
@@ -1300,6 +1395,7 @@
     render();
   }
 
+  let pendingTimer = null;
   async function boot() {
     gate = { state: 'loading' }; render();
     try {
@@ -1311,6 +1407,8 @@
         },
       });
       if (r.state === 'ready') { db = r.db; gate = null; } else gate = r;
+      clearTimeout(pendingTimer);
+      if (gate && gate.state === 'pending') pendingTimer = setTimeout(() => { if (gate && gate.state === 'pending' && !document.hidden) boot(); else if (gate && gate.state === 'pending') document.addEventListener('visibilitychange', boot, { once: true }); }, 15000);
     } catch (e) {
       gate = { state: 'error', message: e.message || String(e) };
     }

@@ -16,6 +16,7 @@ Không cần build: HTML + JS thuần.
 | `app.js` | Các màn hình |
 | `supabase/schema.sql` | Bảng, phân quyền, hàm tạo nhóm / link mời, realtime |
 | `supabase/002_session_close.sql` | Chốt buổi: khoá buổi đã chốt ngay trong database |
+| `supabase/003_requests_and_delete.sql` | Xin vào nhóm (admin duyệt) và xoá buổi tạo nhầm |
 | `tests/` | Test cho `logic.js` và `sync.js` |
 
 ## Chạy thử trên máy
@@ -45,6 +46,12 @@ node --test tests/logic.test.js tests/sync.test.js
   Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
 - Nhiều nhóm: một tài khoản có thể ở nhiều nhóm (mỗi nhóm có thành viên, buổi, rating, tiền riêng). Bấm tên nhóm ở đầu trang
   (hoặc Settings > Groups) để chuyển nhóm hoặc **+ New group** (người tạo là admin). Vào nhóm người khác bằng link mời.
+- Link mời không cho vào thẳng: người mở link chọn tên (hoặc tên mới) để **xin vào**; admin duyệt / từ chối ở đầu tab Members
+  (tab có chấm đỏ đếm số yêu cầu).
+- Thành viên: admin **Delete** được người chưa chơi trận / chưa vào buổi nào; người đã có lịch sử thì **Remove from group**
+  (mất quyền vào nhóm, thành inactive, lịch sử trận và tiền giữ nguyên).
+- Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
+  thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.
 - Hàng chờ: ai ít trận nhất trong buổi lên trước, bằng nhau thì ai chờ lâu hơn (giờ đến hoặc giờ kết thúc trận gần nhất).
   4 người được chia đội sao cho chênh rating ít nhất, tránh lặp lại cặp của trận trước.
@@ -55,13 +62,13 @@ node --test tests/logic.test.js tests/sync.test.js
 Để trống `config.js` thì app lưu trong máy. Điền vào thì app chuyển sang đăng nhập + dữ liệu chung.
 
 1. Vào supabase.com, đăng ký, bấm **New project** (Region: Singapore). Mật khẩu database tự giữ, app không cần.
-2. **SQL Editor** > New query > dán toàn bộ `supabase/schema.sql` > **Run**, rồi làm tiếp như vậy với `supabase/002_session_close.sql`.
+2. **SQL Editor** > New query > dán toàn bộ `supabase/schema.sql` > **Run**, rồi làm tiếp như vậy với `supabase/002_session_close.sql` và `supabase/003_requests_and_delete.sql`.
 3. **Authentication > URL Configuration**: Site URL `http://localhost:8790`; Redirect URLs thêm `http://localhost:8790/**`
    (sau khi deploy thêm cả link Vercel).
 4. **Project Settings > API**: copy *Project URL* và khoá *anon / publishable* vào `config.js`.
    Không dùng khoá *service_role / secret*.
 5. Mở app, đăng nhập bằng email (link gửi về hộp thư), bấm **Tạo nhóm**. Người tạo là admin.
-6. Tab Thành viên > **Copy link mời** > gửi Zalo. Người được mời đăng nhập rồi chọn tên mình.
+6. Tab Thành viên > **Copy link mời** > gửi Zalo. Người được mời đăng nhập, chọn tên mình, admin duyệt là vào.
 
 Đăng nhập Google (tuỳ chọn): Authentication > Sign In / Providers > Google, cần Client ID/Secret tạo ở Google Cloud Console.
 Gói free gửi được vài email đăng nhập mỗi giờ; nhóm đông nên bật Google.
