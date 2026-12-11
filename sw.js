@@ -1,7 +1,7 @@
 // Bump VERSION whenever a shipped file changes so installed apps pick up the update.
-const VERSION = '0.6.8';
+const VERSION = '0.6.9';
 const CACHE = `pickleball-${VERSION}`;
-const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'logic.js', 'sync.js', 'store.js', 'app.js', 'manifest.webmanifest', 'privacy.html', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
+const ASSETS = ['./', 'index.html', 'styles.css', 'config.js', 'i18n.js', 'logic.js', 'sync.js', 'store.js', 'app.js', 'manifest.webmanifest', 'privacy.html', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));

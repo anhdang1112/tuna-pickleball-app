@@ -71,14 +71,19 @@
     return a > b ? 'A' : 'B';
   }
 
+  // Messages go through the translation tag from i18n.js when it is loaded (browser); in Node tests
+  // the plain tag just joins the template, so the English text is unchanged.
+  const plain = (strings, ...vals) => strings.reduce((out, s, i) => out + s + (i < vals.length ? vals[i] : ''), '');
+  const L = (strings, ...vals) => (root.I18N ? root.I18N.L : plain)(strings, ...vals);
+
   // Soft check: winner reaches gameTo and wins by 2; past gameTo only a 2-point lead ends it.
   function checkScore(a, b, gameTo) {
     if (!hasScore(a, b)) return { ok: true, msg: '' };
-    if (a === b) return { ok: false, msg: 'The score is tied – no winner yet.' };
+    if (a === b) return { ok: false, msg: L`The score is tied – no winner yet.` };
     const hi = Math.max(a, b), lo = Math.min(a, b);
-    if (hi < gameTo) return { ok: false, msg: `The winning team has not reached ${gameTo} points.` };
-    if (hi - lo < 2) return { ok: false, msg: 'A game must be won by 2 points.' };
-    if (hi > gameTo && hi - lo !== 2) return { ok: false, msg: `Past ${gameTo} points the game ends as soon as one team leads by 2 (e.g. ${hi}-${hi - 2}).` };
+    if (hi < gameTo) return { ok: false, msg: L`The winning team has not reached ${gameTo} points.` };
+    if (hi - lo < 2) return { ok: false, msg: L`A game must be won by 2 points.` };
+    if (hi > gameTo && hi - lo !== 2) return { ok: false, msg: L`Past ${gameTo} points the game ends as soon as one team leads by 2 (e.g. ${hi}-${hi - 2}).` };
     return { ok: true, msg: '' };
   }
 

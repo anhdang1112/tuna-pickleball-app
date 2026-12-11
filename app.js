@@ -3,6 +3,8 @@
 (function () {
   'use strict';
   const PB = window.PB, Store = window.Store;
+  // Translation (i18n.js): t(key) and the L tag give the text in the chosen language; the English text is the key.
+  const { t, L } = window.I18N;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
@@ -12,6 +14,11 @@
   const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(Math.round(n));
   const pct = (x) => Math.round(x * 100) + '%';
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthYear = (i, y) => t('{0} {1}', t(MONTHS[i]), y); // "December 2026" / "Tháng 12/2026"
+  // "3 matches" – the words are passed already translated, e.g. cnt(n, t('match'), t('matches')).
+  const cnt = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const wl = (w, l) => L`${w}W – ${l}L`;
+  const streakText = (n) => (n > 0 ? L`W${n}` : n < 0 ? L`L${-n}` : '–'); // W3 = 3 wins in a row
 
   let db = null;
   let gate = { state: 'loading' }; // login / nogroup / join / error screens before the app itself
@@ -75,24 +82,30 @@
   }
 
   const myGroups = () => (remote && me() && me().groups) || [];
-  const pageHead = () => `<div class="page-head"><div class="eyebrow">Group</div>${remote
-    ? `<button class="group-pick" data-act="groups" aria-label="Switch or create group"><h1>${esc(db.group.name)}</h1><span class="caret">▾</span></button>`
+  const pageHead = () => `<div class="page-head"><div class="eyebrow">${t('Group')}</div>${remote
+    ? `<button class="group-pick" data-act="groups" aria-label="${t('Switch or create group')}"><h1>${esc(db.group.name)}</h1><span class="caret">▾</span></button>`
     : `<h1>${esc(db.group.name)}</h1>`}</div>`;
 
   function commit(msg) {
-    if (!Store.save(db)) toast('Could not save: storage is full or blocked');
+    if (!Store.save(db)) toast(t('Could not save: storage is full or blocked'));
     else if (msg) toast(msg);
     render();
   }
 
+  // Messages from store.js / the database arrive in English: I18N.tr translates the known ones.
   function toast(msg) {
-    const t = $('#toast');
-    t.textContent = msg; t.hidden = false;
-    clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2200);
+    const box = $('#toast');
+    box.textContent = I18N.tr(String(msg)); box.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { box.hidden = true; }, 2200);
   }
 
   /* ---------- render ---------- */
+  const TAB_LABELS = { session: () => t('Sessions'), dash: () => t('Dashboard'), members: () => t('Members'), settings: () => t('Settings') };
   function render() {
+    document.documentElement.lang = I18N.lang;
+    document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
+    $('#tabs').setAttribute('aria-label', t('Main navigation'));
+    $('#me-btn').setAttribute('aria-label', t('Account and settings'));
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#me-btn').hidden = true; $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
@@ -129,20 +142,20 @@
     const body = ui.sub === 'people' ? viewAttendance(s) : ui.sub === 'money' ? viewMoney(s) : ui.sub === 'rank' ? viewSummary(s, ms) : viewMatches(s, ms);
     const closed = isClosed(s), dis = closed ? 'disabled' : '';
     const lock = closed ? `<div class="card locked">
-        <span class="lock-ic">🔒</span><div class="grow"><b>Session closed</b>
-        <small>${ddmm(s.closedAt.slice(0, 10)).slice(0, 5)} ${new Date(s.closedAt).toTimeString().slice(0, 5)}${s.closedBy ? ' · ' + esc(nameOf(s.closedBy)) : ''} · no more changes</small></div>
-        ${isAdmin() ? '<button class="btn small" data-act="reopen">Reopen</button>' : ''}</div>` : '';
+        <span class="lock-ic">🔒</span><div class="grow"><b>${t('Session closed')}</b>
+        <small>${ddmm(s.closedAt.slice(0, 10)).slice(0, 5)} ${new Date(s.closedAt).toTimeString().slice(0, 5)}${s.closedBy ? ' · ' + esc(nameOf(s.closedBy)) : ''} · ${t('no more changes')}</small></div>
+        ${isAdmin() ? `<button class="btn small" data-act="reopen">${t('Reopen')}</button>` : ''}</div>` : '';
     return `
-      <button class="link" data-act="back">‹ All sessions</button>
+      <button class="link" data-act="back">‹ ${t('All sessions')}</button>
       ${lock}
       <div class="card row wrap">
-        <label class="grow">Date<input type="date" data-f="s.date" value="${esc(s.date)}" ${dis}></label>
-        <label class="grow">Venue<input data-f="s.venue" value="${esc(s.venue)}" placeholder="e.g. Cau Giay Court" ${dis}></label>
+        <label class="grow">${t('Date')}<input type="date" data-f="s.date" value="${esc(s.date)}" ${dis}></label>
+        <label class="grow">${t('Venue')}<input data-f="s.venue" value="${esc(s.venue)}" placeholder="${t('e.g. Cau Giay Court')}" ${dis}></label>
       </div>
-      <div class="segs seg-group sub4">${sub('people', `Players (${s.attendees.length})`)}${sub('matches', `Matches (${ms.length})`)}${sub('rank', 'Summary')}${sub('money', 'Costs')}</div>
+      <div class="segs seg-group sub4">${sub('people', L`Players (${s.attendees.length})`)}${sub('matches', L`Matches (${ms.length})`)}${sub('rank', t('Summary'))}${sub('money', t('Costs'))}</div>
       ${body}
-      ${!closed && canDeleteSession(s, ms) ? `<div class="del-session"><button class="btn danger-ghost" data-act="del-session">🗑 Delete this session</button>
-        <small class="muted">${ms.length || s.attendees.length ? 'Removes its players, matches and costs. Ratings are recalculated.' : 'Created by mistake? This one is empty, so it is safe to delete.'}</small></div>` : ''}`;
+      ${!closed && canDeleteSession(s, ms) ? `<div class="del-session"><button class="btn danger-ghost" data-act="del-session">🗑 ${t('Delete this session')}</button>
+        <small class="muted">${ms.length || s.attendees.length ? t('Removes its players, matches and costs. Ratings are recalculated.') : t('Created by mistake? This one is empty, so it is safe to delete.')}</small></div>` : ''}`;
   }
 
   // Admins delete any open session; others only an empty one (no players, no matches).
@@ -154,9 +167,9 @@
   function closeChecks(s, ms) {
     const total = sessionTotal(s), unpaid = unpaidIds(s);
     return [
-      { ok: ms.length > 0, label: ms.length ? `${ms.length} ${ms.length === 1 ? 'match' : 'matches'} recorded` : 'No matches recorded yet' },
-      { ok: total > 0, label: total ? `Costs: ${PB.formatVnd(total)}` : 'No costs entered yet' },
-      { ok: !!total && !unpaid.length, label: !total ? 'Share per player not calculated yet' : unpaid.length ? `${unpaid.length} still to pay: ${unpaid.map((id) => esc(nameOf(id))).join(', ')}` : 'Everyone has paid' },
+      { ok: ms.length > 0, label: ms.length ? (ms.length === 1 ? L`${ms.length} match recorded` : L`${ms.length} matches recorded`) : t('No matches recorded yet') },
+      { ok: total > 0, label: total ? L`Costs: ${PB.formatVnd(total)}` : t('No costs entered yet') },
+      { ok: !!total && !unpaid.length, label: !total ? t('Share per player not calculated yet') : unpaid.length ? L`${unpaid.length} still to pay: ${unpaid.map((id) => esc(nameOf(id))).join(', ')}` : t('Everyone has paid') },
     ];
   }
 
@@ -174,21 +187,23 @@
     const total = sessionTotal(s), people = s.attendees.length;
     const stat = (label, v) => `<div><small>${label}</small><b>${v}</b></div>`;
     const head = `<div class="card sum">
-      <div class="sum-stats">${stat('Matches', ms.length)}${stat('Players', people)}${stat('Total', total ? PB.formatVnd(total) : '–')}${stat('Per player', total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–')}</div>
-      ${ms.length ? '<button class="btn block share-btn" data-act="share">📸 Share summary image</button>' : ''}</div>`;
+      <div class="sum-stats">${stat(t('Matches'), ms.length)}${stat(t('Players'), people)}${stat(t('Total'), total ? PB.formatVnd(total) : '–')}${stat(t('Per player'), total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–')}</div>
+      ${ms.length ? `<button class="btn block share-btn" data-act="share">📸 ${t('Share summary image')}</button>` : ''}</div>`;
     const nb = newBadges(s);
-    const badges = nb.length ? `<section><h2 class="sec">New badges this session</h2><div class="nb">${nb.map((x) =>
-      `<button class="nb-item" data-act="player" data-id="${x.id}"><span class="nb-ic">${x.badge.icon}</span><span><b>${esc(x.badge.name)}</b><small>${esc(nameOf(x.id))}</small></span></button>`).join('')}</div></section>` : '';
+    const badges = nb.length ? `<section><h2 class="sec">${t('New badges this session')}</h2><div class="nb">${nb.map((x) =>
+      `<button class="nb-item" data-act="player" data-id="${x.id}"><span class="nb-ic">${x.badge.icon}</span><span><b>${esc(t(x.badge.name))}</b><small>${esc(nameOf(x.id))}</small></span></button>`).join('')}</div></section>` : '';
     let close = '';
     if (!isClosed(s)) {
       const checks = closeChecks(s, ms), ready = checks.every((c) => c.ok);
-      close = `<section class="card close-box"><h3>Close session</h3>
-        <p class="muted small">Once closed, this session's scores, attendance and payments are locked and nobody can change them${isAdmin() ? ' (an admin can still reopen it if needed)' : ''}.</p>
+      const lockNote = isAdmin() ? t("Once closed, this session's scores, attendance and payments are locked and nobody can change them (an admin can still reopen it if needed).")
+        : t("Once closed, this session's scores, attendance and payments are locked and nobody can change them.");
+      close = `<section class="card close-box"><h3>${t('Close session')}</h3>
+        <p class="muted small">${lockNote}</p>
         <ul class="checks">${checks.map((c) => `<li class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '•'} ${c.label}</li>`).join('')}</ul>
-        ${canClose(s) ? `<button class="btn primary block" data-act="close-session" ${ready ? '' : 'disabled'}>🔒 Close session</button>`
-          : '<p class="muted small">An admin or the court booker closes the session.</p>'}</section>`;
+        ${canClose(s) ? `<button class="btn primary block" data-act="close-session" ${ready ? '' : 'disabled'}>🔒 ${t('Close session')}</button>`
+          : `<p class="muted small">${t('An admin or the court booker closes the session.')}</p>`}</section>`;
     }
-    return `${head}<h2 class="sec">Session standings</h2>${viewSessionRank(s, ms)}${badges}${close}`;
+    return `${head}<h2 class="sec">${t('Session standings')}</h2>${viewSessionRank(s, ms)}${badges}${close}`;
   }
 
   // Top-3 stage. items in rank order: { id, place, tied, value, sub, extra }. Shown 2 - 1 - 3.
@@ -200,7 +215,7 @@
       return `<button class="pod pod-${slot} pod-${md}" data-act="player" data-id="${it.id}">
         <span class="pod-av">${slot === 1 ? '<span class="crown">👑</span>' : ''}${avatar(it.id, slot === 1 ? 'xl' : 'lg')}<span class="pod-badge">${it.place}</span></span>
         <b class="pod-name">${esc(nameOf(it.id))}</b>
-        ${it.tied ? '<span class="tag mini">Tied</span>' : ''}
+        ${it.tied ? `<span class="tag mini">${t('Tied')}</span>` : ''}
         <span class="pod-step"><b class="pod-val">${it.value}</b><small>${it.sub}</small>${it.extra || ''}</span>
       </button>`;
     };
@@ -211,39 +226,40 @@
   // Standings for this session only.
   function viewSessionRank(s, ms) {
     const rows = PB.sessionStandings(db.members, ms, calc.deltas);
-    if (!rows.length) return '<p class="muted center">No matches in this session yet.</p>';
+    if (!rows.length) return `<p class="muted center">${t('No matches in this session yet.')}</p>`;
     const elo = (r) => `<small class="${r.elo > 0 ? 'up' : r.elo < 0 ? 'down' : 'muted'}">Elo ${sign(r.elo)}</small>`;
     const top = rows.length >= 2 ? rows.slice(0, 3) : [];
     const stage = podium(top.map((r) => ({ id: r.id, place: r.place, tied: r.tied, value: pct(r.winRate),
-      sub: `${r.wins}W – ${r.losses}L · ${sign(r.pointDiff)}`, extra: elo(r) })));
+      sub: `${wl(r.wins, r.losses)} · ${sign(r.pointDiff)}`, extra: elo(r) })));
     const list = rows.slice(top.length).map((r) => {
+      const games = cnt(r.games, t('match'), t('matches')), diff = sign(r.pointDiff);
       return `<button class="card sr" data-act="player" data-id="${r.id}">
         <span class="rk-no">${r.place}</span>${avatar(r.id)}
-        <span class="grow rk-who"><b>${esc(nameOf(r.id))}${r.tied ? ' <span class="tag mini">Tied</span>' : ''}</b>
-          <small>${r.games} ${r.games === 1 ? 'match' : 'matches'} · point diff ${sign(r.pointDiff)}</small></span>
-        <span class="rk-val"><b>${pct(r.winRate)}</b><small class="muted">${r.wins}W – ${r.losses}L</small>
+        <span class="grow rk-who"><b>${esc(nameOf(r.id))}${r.tied ? ` <span class="tag mini">${t('Tied')}</span>` : ''}</b>
+          <small>${L`${games} · point diff ${diff}`}</small></span>
+        <span class="rk-val"><b>${pct(r.winRate)}</b><small class="muted">${wl(r.wins, r.losses)}</small>
           <small class="${r.elo > 0 ? 'up' : r.elo < 0 ? 'down' : 'muted'}">Elo ${sign(r.elo)}</small></span></button>`;
     }).join('');
-    return `${stage}${list}<p class="muted small">ⓘ Ranked by win %, then wins, then point difference. Equal on all three means tied.</p>`;
+    return `${stage}${list}<p class="muted small">ⓘ ${t('Ranked by win %, then wins, then point difference. Equal on all three means tied.')}</p>`;
   }
 
   function sessionStatus(s) {
     const total = sessionTotal(s), unpaid = unpaidIds(s).length;
-    if (isClosed(s)) return '<span class="pill closed">🔒 Closed</span>';
-    if (!s.attendees.length) return '<span class="pill">No players</span>';
-    if (!total) return '<span class="pill">No costs yet</span>';
-    return unpaid ? `<span class="pill warn">${unpaid} unpaid</span>` : `<span class="pill ok">${ICON.check} All paid</span>`;
+    if (isClosed(s)) return `<span class="pill closed">🔒 ${t('Closed')}</span>`;
+    if (!s.attendees.length) return `<span class="pill">${t('No players')}</span>`;
+    if (!total) return `<span class="pill">${t('No costs yet')}</span>`;
+    return unpaid ? `<span class="pill warn">${L`${unpaid} unpaid`}</span>` : `<span class="pill ok">${ICON.check} ${t('All paid')}</span>`;
   }
 
   function viewSessionList() {
     const list = db.sessions.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-    const t = today();
-    const hero = list.find((s) => s.date === t);
-    const meta = (s) => { const p = s.attendees.length, n = sessionMatches(s.id).length; return `${p} ${p === 1 ? 'player' : 'players'} · ${n} ${n === 1 ? 'match' : 'matches'}`; };
-    const heroCard = hero ? `<section><h2 class="sec">Today</h2>
+    const td = today();
+    const hero = list.find((s) => s.date === td);
+    const meta = (s) => { const p = s.attendees.length, n = sessionMatches(s.id).length; return `${cnt(p, t('player'), t('players'))} · ${cnt(n, t('match'), t('matches'))}`; };
+    const heroCard = hero ? `<section><h2 class="sec">${t('Today')}</h2>
       <button class="hero" data-act="open-session" data-id="${hero.id}">
-        <div class="hero-top"><b>${weekday(hero.date)} ${ddmm(hero.date).slice(0, 5)}</b>${isClosed(hero) ? '' : '<span class="live">● Live</span>'}</div>
-        <div class="hero-meta">${ICON.pin} ${esc(hero.venue || 'No venue yet')}</div>
+        <div class="hero-top"><b>${weekday(hero.date)} ${ddmm(hero.date).slice(0, 5)}</b>${isClosed(hero) ? '' : `<span class="live">● ${t('Live')}</span>`}</div>
+        <div class="hero-meta">${ICON.pin} ${esc(hero.venue || t('No venue yet'))}</div>
         <div class="hero-meta">${ICON.people} ${meta(hero)}</div>
         ${sessionTotal(hero) ? `<div class="hero-money">${PB.formatVnd(sessionTotal(hero))}</div>` : '<div class="hero-gap"></div>'}
         ${sessionStatus(hero)}
@@ -255,15 +271,15 @@
       const [y, m] = k.split('-');
       const cards = months[k].map((s) => `<button class="card sess" data-act="open-session" data-id="${s.id}">
           <div class="sess-top"><b>${weekday(s.date)} ${ddmm(s.date).slice(0, 5)}</b>${sessionStatus(s)}</div>
-          <div class="sess-title">${esc(s.venue || 'Session')}</div>
+          <div class="sess-title">${esc(s.venue || t('Session'))}</div>
           <div class="meta">${ICON.people} ${meta(s)}</div>
           <div class="sess-money">${PB.formatVnd(sessionTotal(s))}</div></button>`).join('');
-      return `<section><div class="sec-row"><h2 class="sec">${MONTHS[+m - 1]} ${y}</h2><span class="muted small">${months[k].length} ${months[k].length === 1 ? 'session' : 'sessions'}</span></div>${cards}</section>`;
+      return `<section><div class="sec-row"><h2 class="sec">${monthYear(+m - 1, y)}</h2><span class="muted small">${cnt(months[k].length, t('session'), t('sessions'))}</span></div>${cards}</section>`;
     }).join('');
-    const hint = db.members.length < 2 ? '<p class="muted">Start by adding players in the Members tab.</p>' : '';
-    const create = `<button class="btn ${hero ? '' : 'primary'} block" data-act="new-session">+ ${hero ? 'New session' : 'Start today’s session'}</button>`;
+    const hint = db.members.length < 2 ? `<p class="muted">${t('Start by adding players in the Members tab.')}</p>` : '';
+    const create = `<button class="btn ${hero ? '' : 'primary'} block" data-act="new-session">+ ${hero ? t('New session') : t('Start today’s session')}</button>`;
     return `${pageHead()}${hint}${hero ? heroCard + create : create}
-      ${groups || (hero ? '' : '<p class="muted center">No sessions yet.</p>')}`;
+      ${groups || (hero ? '' : `<p class="muted center">${t('No sessions yet.')}</p>`)}`;
   }
 
   function viewAttendance(s) {
@@ -277,10 +293,10 @@
         <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span></button>`;
     }).join('');
     const add = isClosed(s) ? '' : canAddMember()
-      ? `<div class="row ns-add"><input id="pt-new" class="grow" placeholder="Someone new? Type their name" maxlength="40" enterkeyhint="done">
-          <button class="btn" data-act="pt-add">+ Add</button></div>`
-      : '<p class="muted small">Someone new? Ask an admin to add them on the Members tab.</p>';
-    return `${isClosed(s) ? '' : `<p class="muted">${s.attendees.length} playing. Tap a name to add or remove someone.</p>`}${add}${rows || '<p class="muted">No members yet.</p>'}`;
+      ? `<div class="row ns-add"><input id="pt-new" class="grow" placeholder="${t('Someone new? Type their name')}" maxlength="40" enterkeyhint="done">
+          <button class="btn" data-act="pt-add">+ ${t('Add')}</button></div>`
+      : `<p class="muted small">${t('Someone new? Ask an admin to add them on the Members tab.')}</p>`;
+    return `${isClosed(s) ? '' : `<p class="muted">${L`${s.attendees.length} playing. Tap a name to add or remove someone.`}</p>`}${add}${rows || `<p class="muted">${t('No members yet.')}</p>`}`;
   }
 
   function viewMatches(s, ms) {
@@ -288,7 +304,7 @@
     const need = fmt === 'singles' ? 2 : 4;
     let queue = '';
     if (isClosed(s)) {
-      return PB.sortMatches(ms).reverse().map((m, i) => matchRow(m, ms.length - i, true)).join('') || '<p class="muted center">No matches in this session.</p>';
+      return PB.sortMatches(ms).reverse().map((m, i) => matchRow(m, ms.length - i, true)).join('') || `<p class="muted center">${t('No matches in this session.')}</p>`;
     }
     if (s.attendees.length >= need) {
       const next = PB.suggestNext(s.attendees, ms, calc.rating, fmt);
@@ -297,25 +313,25 @@
       const waiting = order.filter((p) => !nextIds.includes(p.id))
         .map((p) => `${esc(nameOf(p.id))} <small>(${p.played})</small>`).join(', ');
       queue = `<div class="card queue">
-        <div class="muted">Up next (${fmt === 'singles' ? 'singles' : 'doubles'}) – longest wait first, balanced teams</div>
+        <div class="muted">${fmt === 'singles' ? t('Up next (singles) – longest wait first, balanced teams') : t('Up next (doubles) – longest wait first, balanced teams')}</div>
         <div class="vs"><b>${teamText(next.teamA)}</b><span>vs</span><b>${teamText(next.teamB)}</b></div>
-        ${waiting ? `<div class="muted">Waiting: ${waiting}</div>` : ''}
-        <button class="btn primary block" data-act="record-next">Record this match</button>
+        ${waiting ? `<div class="muted">${L`Waiting: ${waiting}`}</div>` : ''}
+        <button class="btn primary block" data-act="record-next">${t('Record this match')}</button>
       </div>`;
     } else if (s.attendees.length) {
-      queue = `<p class="muted">Add at least ${need} players on the Players tab to build the queue.</p>`;
+      queue = `<p class="muted">${L`Add at least ${need} players on the Players tab to build the queue.`}</p>`;
     } else {
-      queue = '<p class="muted">Add players on the Players tab and the app will line up who plays next.</p>';
+      queue = `<p class="muted">${t('Add players on the Players tab and the app will line up who plays next.')}</p>`;
     }
     const list = PB.sortMatches(ms).reverse().map((m, i) => matchRow(m, ms.length - i)).join('');
-    return `${queue}<button class="btn block" data-act="record">+ Record result</button>${list}`;
+    return `${queue}<button class="btn block" data-act="record">+ ${t('Record result')}</button>${list}`;
   }
 
   function matchRow(m, no, readOnly) {
     const d = calc.deltas[m.id] || {};
     const scored = PB.hasScore(m.scoreA, m.scoreB);
     const side = (team, key) => `<div class="m-side m-${key} ${m.winner === key ? 'win' : ''}">
-        <div class="m-lab"><span class="t-${key}">Team ${key}</span>${m.winner === key ? `<span class="won">${ICON.trophy} Won</span>` : ''}</div>
+        <div class="m-lab"><span class="t-${key}">${L`Team ${key}`}</span>${m.winner === key ? `<span class="won">${ICON.trophy} ${t('Won')}</span>` : ''}</div>
         ${team.map((id) => `<div class="m-p">${avatar(id, 'sm')}<span class="m-n">${esc(nameOf(id))}</span><small class="${(d[id] || 0) >= 0 ? 'up' : 'down'}">${d[id] != null ? sign(d[id]) : ''}</small></div>`).join('')}
       </div>`;
     const score = scored
@@ -323,7 +339,7 @@
       : '<span class="na">–</span>';
     const tag = readOnly ? 'div' : 'button';
     return `<${tag} class="card match" ${readOnly ? '' : `data-act="edit-match" data-id="${m.id}"`}>
-      <div class="m-head"><span>#${no} · ${m.playedAt.slice(11, 16)}</span><span>${m.format === 'singles' ? 'Singles' : 'Doubles'}</span></div>
+      <div class="m-head"><span>#${no} · ${m.playedAt.slice(11, 16)}</span><span>${m.format === 'singles' ? t('Singles') : t('Doubles')}</span></div>
       <div class="m-body">${side(m.teamA, 'A')}<div class="m-score">${score}</div>${side(m.teamB, 'B')}</div></${tag}>`;
   }
 
@@ -339,30 +355,32 @@
     const opts = db.members.map((m) => `<option value="${m.id}" ${m.id === s.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
     const closed = isClosed(s), edit = canMoney(s) && !closed, dis = edit ? '' : 'disabled';
     const exp = s.expenses.map((e) => `<div class="row">
-      <input class="grow" data-f="e.label" data-id="${e.id}" value="${esc(e.label)}" placeholder="Item" ${dis}>
+      <input class="grow" data-f="e.label" data-id="${e.id}" value="${esc(e.label)}" placeholder="${t('Item')}" ${dis}>
       <input class="amt" type="number" inputmode="numeric" step="1000" data-f="e.amount" data-id="${e.id}" value="${e.amount || ''}" placeholder="0" ${dis}>
-      ${edit ? `<button class="icon" data-act="del-exp" data-id="${e.id}" title="Remove">✕</button>` : ''}</div>`).join('');
-    const quick = ['Court fee', 'Drinks', 'Balls'].map((l) => `<button class="chip" data-act="add-exp" data-v="${l}">+ ${l}</button>`).join('');
+      ${edit ? `<button class="icon" data-act="del-exp" data-id="${e.id}" title="${t('Remove')}">✕</button>` : ''}</div>`).join('');
+    // The label is saved with the cost, so it is stored in the language used when it was added.
+    const quick = [t('Court fee'), t('Drinks'), t('Balls')].map((l) => `<button class="chip" data-act="add-exp" data-v="${esc(l)}">+ ${esc(l)}</button>`).join('');
     const booker = member(s.bookerId);
     const people = s.attendees.map((a) => {
       const isBooker = a.id === s.bookerId, paid = s.paid[a.id];
-      const status = isBooker ? '<span class="tag">Booker</span>'
-        : paid && closed ? '<span class="tag ok">Paid ✓</span>'
-        : paid ? `<button class="tag ok" data-act="toggle-paid" data-id="${a.id}">Paid ✓</button>`
-          : `<button class="chip" data-act="qr" data-id="${a.id}">QR</button><button class="chip" data-act="toggle-paid" data-id="${a.id}">Mark as paid</button>`;
+      const status = isBooker ? `<span class="tag">${t('Booker')}</span>`
+        : paid && closed ? `<span class="tag ok">${t('Paid')} ✓</span>`
+        : paid ? `<button class="tag ok" data-act="toggle-paid" data-id="${a.id}">${t('Paid')} ✓</button>`
+          : `<button class="chip" data-act="qr" data-id="${a.id}">QR</button><button class="chip" data-act="toggle-paid" data-id="${a.id}">${t('Mark as paid')}</button>`;
       return `<div class="card row item"><span class="grow">${esc(nameOf(a.id))}</span>${status}</div>`;
     }).join('');
     const unpaid = unpaidIds(s);
+    const players = cnt(s.attendees.length, t('player'), t('players')), each = PB.formatVnd(share);
     return `
       <div class="card">
-        <label>Court booker (receives payment)<select data-f="s.bookerId" ${closed ? 'disabled' : ''}><option value="">– choose –</option>${opts}</select></label>
-        ${booker && !(booker.bank && booker.bank.account) ? '<p class="warn">This player has no bank details yet. Add them in the Members tab to generate QR codes.</p>' : ''}
+        <label>${t('Court booker (receives payment)')}<select data-f="s.bookerId" ${closed ? 'disabled' : ''}><option value="">– ${t('choose')} –</option>${opts}</select></label>
+        ${booker && !(booker.bank && booker.bank.account) ? `<p class="warn">${t('This player has no bank details yet. Add them in the Members tab to generate QR codes.')}</p>` : ''}
       </div>
-      <div class="card">${exp}${edit ? `<div class="row wrap">${quick}</div>` : closed ? '' : '<p class="muted small">Only an admin or the court booker can edit costs.</p>'}</div>
-      <div class="card summary"><div>Total <b>${PB.formatVnd(total)}</b></div>
-        <div>${s.attendees.length} ${s.attendees.length === 1 ? 'player' : 'players'} · each <b>${PB.formatVnd(share)}</b></div></div>
-      ${s.attendees.length ? people : '<p class="muted">No players in this session yet.</p>'}
-      ${unpaid.length && !closed ? `<button class="btn block" data-act="copy-remind">Copy payment reminder (${unpaid.length} unpaid)</button>` : ''}`;
+      <div class="card">${exp}${edit ? `<div class="row wrap">${quick}</div>` : closed ? '' : `<p class="muted small">${t('Only an admin or the court booker can edit costs.')}</p>`}</div>
+      <div class="card summary"><div>${t('Total')} <b>${PB.formatVnd(total)}</b></div>
+        <div>${L`${players} · each <b>${each}</b>`}</div></div>
+      ${s.attendees.length ? people : `<p class="muted">${t('No players in this session yet.')}</p>`}
+      ${unpaid.length && !closed ? `<button class="btn block" data-act="copy-remind">${L`Copy payment reminder (${unpaid.length} unpaid)`}</button>` : ''}`;
   }
 
   function viewQr() {
@@ -371,13 +389,14 @@
     const note = PB.transferNote(s.date, payer.name);
     const url = booker && booker.bank ? PB.vietqrUrl(booker.bank, amount, note) : '';
     const bankName = booker && booker.bank ? (PB.BANKS.find((b) => b[0] === booker.bank.bin) || [, ''])[1] : '';
-    return `<h2>Pay ${esc(booker ? booker.name : '?')}</h2>
-      ${url ? `<img class="qr" src="${esc(url)}" alt="VietQR code">
+    const to = esc(booker ? booker.name : '?'), payerName = esc(payer.name);
+    return `<h2>${L`Pay ${to}`}</h2>
+      ${url ? `<img class="qr" src="${esc(url)}" alt="${t('VietQR code')}">
         <p class="center">${esc(bankName)} · ${esc(booker.bank.account)}<br>${esc(booker.bank.name)}</p>
-        <p class="center">Amount <b>${PB.formatVnd(amount)}</b><br>Reference: <b>${esc(note)}</b></p>`
-        : '<p class="warn">No court booker chosen, or they have no bank details yet.</p>'}
-      <div class="row"><button class="btn grow" data-act="close">Close</button>
-      <button class="btn primary grow" data-act="toggle-paid" data-id="${payer.id}" data-close="1">${esc(payer.name)} has paid</button></div>`;
+        <p class="center">${t('Amount')} <b>${PB.formatVnd(amount)}</b><br>${t('Reference:')} <b>${esc(note)}</b></p>`
+        : `<p class="warn">${t('No court booker chosen, or they have no bank details yet.')}</p>`}
+      <div class="row"><button class="btn grow" data-act="close">${t('Close')}</button>
+      <button class="btn primary grow" data-act="toggle-paid" data-id="${payer.id}" data-close="1">${L`${payerName} has paid`}</button></div>`;
   }
 
   /* ---------- Record match ---------- */
@@ -400,12 +419,12 @@
     const pool = s.attendees.length ? s.attendees : db.members.filter((m) => m.active !== false).map((m) => ({ id: m.id, at: '' }));
     const order = PB.queueOrder(pool, ms);
     const chips = order.map((p) => `<button class="chip pick ${chosen.includes(p.id) ? 'on' : ''}" data-act="pick" data-id="${p.id}">
-      ${esc(nameOf(p.id))} <small>${p.played ? p.played + (p.played === 1 ? ' match' : ' matches') : 'not played'}</small></button>`).join('');
+      ${esc(nameOf(p.id))} <small>${p.played ? cnt(p.played, t('match'), t('matches')) : t('not played')}</small></button>`).join('');
     const slot = (team, i) => {
       const id = f[team][i], key = team + i;
       return `<button class="spot ${f.active === key ? 'on' : ''} ${id ? 'full' : ''}" data-act="slot" data-v="${key}">
         ${id ? `<span class="avatar">${esc(nameOf(id).slice(0, 1).toUpperCase())}</span><b>${esc(nameOf(id))}</b><small>${Math.round(calc.rating[id])}</small>`
-          : '<span class="plus">+</span><small>Pick</small>'}</button>`;
+          : `<span class="plus">+</span><small>${t('Pick')}</small>`}</button>`;
     };
     const half = (team) => `<div class="half half-${team}">
         ${team === 'B' ? '<div class="kitchen"><span>KITCHEN</span></div>' : ''}
@@ -423,67 +442,68 @@
       predict = `<div class="predict"><span>A ${pct(p)}</span><div class="bar"><i style="width:${Math.round(p * 100)}%"></i></div><span>${pct(1 - p)} B</span></div>`;
     }
     const scoreBox = (key) => `<div class="score-box team-${key}">
-        <div class="team-name">Team ${key}</div>
+        <div class="team-name">${L`Team ${key}`}</div>
         <div class="score-ctl">
-          <button class="step" data-act="score" data-v="${key}" data-d="-1" aria-label="Minus 1 point">−</button>
+          <button class="step" data-act="score" data-v="${key}" data-d="-1" aria-label="${t('Minus 1 point')}">−</button>
           <span class="num ${PB.hasScore(f.scoreA, f.scoreB) ? '' : 'empty'}">${PB.hasScore(f.scoreA, f.scoreB) ? f['score' + key] : '—'}</span>
-          <button class="step" data-act="score" data-v="${key}" data-d="1" aria-label="Plus 1 point">+</button>
+          <button class="step" data-act="score" data-v="${key}" data-d="1" aria-label="${t('Plus 1 point')}">+</button>
         </div>
         <button class="chip mini" data-act="score-set" data-v="${key}">= ${f.gameTo}</button>
       </div>`;
     const winOpt = (key) => `<button class="win-opt team-${key} ${winner === key ? 'on' : ''}" data-act="winner" data-v="${key}" ${auto ? 'disabled' : ''}>
-        <span>🏆 Team ${key} won</span><span class="radio"></span></button>`;
+        <span>🏆 ${L`Team ${key} won`}</span><span class="radio"></span></button>`;
     const seg = (act, v, cur, label) => `<button class="seg ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`;
     const no = ms.length + 1;
     return `
       <div class="rec-head">
-        <button class="link" data-act="close">‹ Back</button>
-        <span class="badge">${f.id ? 'Edit match' : 'Match ' + no}</span>
+        <button class="link" data-act="close">‹ ${t('Back')}</button>
+        <span class="badge">${f.id ? t('Edit match') : L`Match ${no}`}</span>
       </div>
       <div class="muted small">${weekday(s.date)} ${ddmm(s.date).slice(0, 5)}${s.venue ? ' · ' + esc(s.venue) : ''}</div>
-      <h2 class="rec-title">${f.id ? 'Edit result' : 'Record result'}</h2>
+      <h2 class="rec-title">${f.id ? t('Edit result') : t('Record result')}</h2>
 
-      <div class="sec-head"><h3>Line-up</h3>
-        <div class="mini-segs">${seg('format', 'doubles', f.format, 'Doubles')}${seg('format', 'singles', f.format, 'Singles')}</div>
-        <span class="muted small">${chosen.length}/${need} players</span></div>
+      <div class="sec-head"><h3>${t('Line-up')}</h3>
+        <div class="mini-segs">${seg('format', 'doubles', f.format, t('Doubles'))}${seg('format', 'singles', f.format, t('Singles'))}</div>
+        <span class="muted small">${L`${chosen.length}/${need} players`}</span></div>
       <div class="court-card">
-        <div class="court-labels"><span class="lab-A">● TEAM A</span><span class="lab-B">TEAM B ●</span></div>
+        <div class="court-labels"><span class="lab-A">● ${t('TEAM A')}</span><span class="lab-B">${t('TEAM B')} ●</span></div>
         <div class="court">${half('A')}<div class="net"></div>${half('B')}</div>
         ${predict}
       </div>
-      <p class="hint">👆 Tap a spot on the court, then pick a player below. Tap a name again to remove it.</p>
+      <p class="hint">👆 ${t('Tap a spot on the court, then pick a player below. Tap a name again to remove it.')}</p>
       <div class="row wrap">
-        ${!f.id && s.attendees.length ? '<button class="chip" data-act="suggest">✨ Suggest from queue</button>' : ''}
-        ${f.prev ? '<button class="chip" data-act="keep">↺ Same line-up as last match</button>' : ''}
-        ${chosen.length ? '<button class="chip" data-act="clear-slots">Clear all</button>' : ''}
+        ${!f.id && s.attendees.length ? `<button class="chip" data-act="suggest">✨ ${t('Suggest from queue')}</button>` : ''}
+        ${f.prev ? `<button class="chip" data-act="keep">↺ ${t('Same line-up as last match')}</button>` : ''}
+        ${chosen.length ? `<button class="chip" data-act="clear-slots">${t('Clear all')}</button>` : ''}
       </div>
       <div class="picker">${chips}</div>
 
-      <div class="sec-head"><h3>Score</h3><span class="muted small">Optional</span></div>
+      <div class="sec-head"><h3>${t('Score')}</h3><span class="muted small">${t('Optional')}</span></div>
       <div class="scores">${scoreBox('A')}<span class="colon">:</span>${scoreBox('B')}</div>
-      <div class="segs small"><span class="muted">Game to</span>${[11, 15, 21].map((n) => seg('game-to', String(n), String(f.gameTo), n)).join('')}</div>
-      ${check.msg ? `<p class="warn">⚠ ${esc(check.msg)} <small>(can still be saved)</small></p>` : ''}
+      <div class="segs small"><span class="muted">${t('Game to')}</span>${[11, 15, 21].map((n) => seg('game-to', String(n), String(f.gameTo), n)).join('')}</div>
+      ${check.msg ? `<p class="warn">⚠ ${esc(check.msg)} <small>${t('(can still be saved)')}</small></p>` : ''}
 
-      <div class="sec-head"><h3>Who won?</h3><span class="muted small">${auto ? 'Set from the score' : 'Required'}</span></div>
+      <div class="sec-head"><h3>${t('Who won?')}</h3><span class="muted small">${auto ? t('Set from the score') : t('Required')}</span></div>
       <div class="win-opts">${winOpt('A')}${winOpt('B')}</div>
 
       <div class="save-bar">
-        ${f.id ? (isAdmin() ? '<button class="btn danger" data-act="del-match">Delete</button>' : '') : '<button class="btn" data-act="save-match">Save</button>'}
-        <button class="btn primary grow" data-act="${f.id ? 'save-match' : 'save-next'}">✓ ${f.id ? 'Save changes' : 'Save & record next'}</button>
+        ${f.id ? (isAdmin() ? `<button class="btn danger" data-act="del-match">${t('Delete')}</button>` : '') : `<button class="btn" data-act="save-match">${t('Save')}</button>`}
+        <button class="btn primary grow" data-act="${f.id ? 'save-match' : 'save-next'}">✓ ${f.id ? t('Save changes') : t('Save & record next')}</button>
       </div>`;
   }
 
+  const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   function weekday(iso) {
     const d = new Date(iso + 'T00:00:00');
-    return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+    return t(WEEKDAYS[d.getDay()]);
   }
 
   function saveMatch() {
     const f = ui.form;
     const teamA = f.A.filter(Boolean), teamB = f.B.filter(Boolean);
-    if (teamA.length !== f.A.length || teamB.length !== f.B.length) { toast('Pick all the players first'); return null; }
+    if (teamA.length !== f.A.length || teamB.length !== f.B.length) { toast(t('Pick all the players first')); return null; }
     const winner = formWinner(f);
-    if (!winner) { toast(f.scoreA === f.scoreB && f.scoreA ? 'The score is tied – fix the score' : 'Choose the winning team'); return null; }
+    if (!winner) { toast(f.scoreA === f.scoreB && f.scoreA ? t('The score is tied – fix the score') : t('Choose the winning team')); return null; }
     const s = session(f.sessionId);
     const data = { sessionId: f.sessionId, format: f.format, teamA, teamB, scoreA: f.scoreA, scoreB: f.scoreB, gameTo: f.gameTo, winner };
     if (f.id) {
@@ -532,7 +552,7 @@
 
   function periodLabel() {
     const d = new Date();
-    return ui.period === 'month' ? `${MONTHS[d.getMonth()]} ${d.getFullYear()}` : ui.period === 'year' ? `${d.getFullYear()}` : 'All time';
+    return ui.period === 'month' ? monthYear(d.getMonth(), d.getFullYear()) : ui.period === 'year' ? `${d.getFullYear()}` : t('All time');
   }
 
   function viewDashboard() {
@@ -552,13 +572,13 @@
     if (mine) {
       const id = mine.id, r = R.rec[id], ch = R.change(id), pos = R.byRating.findIndex((m) => m.id === id) >= 0 ? R.ratingPlace[id] - 1 : -1;
       you = `<section class="card you" data-act="player" data-id="${id}">
-        <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">You · ${periodLabel()}</small>
+        <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">${t('You')} · ${periodLabel()}</small>
           <div class="you-name">${esc(mine.name)}</div></div>
-          <div class="you-rank">${pos >= 0 ? `<small>Rank</small><b>#${pos + 1}</b>` : `<small>Unranked</small><b>${calc.games[id]}/${PB.ELO.hideUntil}</b>`}</div></div>
+          <div class="you-rank">${pos >= 0 ? `<small>${t('Rank')}</small><b>#${pos + 1}</b>` : `<small>${t('Unranked')}</small><b>${calc.games[id]}/${PB.ELO.hideUntil}</b>`}</div></div>
         <div class="you-stats">
-          <div><small>Rating</small><b>${Math.round(calc.rating[id])}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small></div>
-          <div><small>W–L</small><b>${r.wins}–${r.losses}</b><small class="muted">${r.games ? pct(r.winRate) : '–'}</small></div>
-          <div><small>Streak</small><b>${r.streak ? (r.streak > 0 ? 'W' : 'L') + Math.abs(r.streak) : '–'}</b><small class="muted">best ${r.bestStreak}</small></div>
+          <div><small>${t('Rating')}</small><b>${Math.round(calc.rating[id])}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small></div>
+          <div><small>${t('W–L')}</small><b>${r.wins}–${r.losses}</b><small class="muted">${r.games ? pct(r.winRate) : '–'}</small></div>
+          <div><small>${t('Streak')}</small><b>${streakText(r.streak)}</b><small class="muted">${L`best ${r.bestStreak}`}</small></div>
         </div>
         ${ratingChart(calc.history[id], startOf(id), range)}
       </section>`;
@@ -568,21 +588,21 @@
     const top = R.byRating.slice(0, 3);
     const stage = podium(top.map((m, i) => {
       const r = R.rec[m.id], ch = R.change(m.id);
-      return { id: m.id, place: R.ratingPlace[m.id], value: Math.round(calc.rating[m.id]), sub: `${r.wins}W – ${r.losses}L`,
+      return { id: m.id, place: R.ratingPlace[m.id], value: Math.round(calc.rating[m.id]), sub: wl(r.wins, r.losses),
         extra: `<small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small>` };
     }));
-    const podiumSec = stage ? `<section><h2 class="sec">Top rating · ${periodLabel()}</h2>${stage}</section>` : '';
+    const podiumSec = stage ? `<section><h2 class="sec">${t('Top rating')} · ${periodLabel()}</h2>${stage}</section>` : '';
 
     // Highlights
     const tile = (icon, label, who, detail) => `<div class="hl"><span class="hl-ic">${icon}</span><small>${label}</small><b>${who}</b><small class="muted">${detail}</small></div>`;
     const names = (ids) => ids.map((x) => esc(nameOf(x))).join(' & ');
     const tiles = [
-      hl.hotStreak && tile('🔥', 'Hot streak', esc(nameOf(hl.hotStreak.id)), `${hl.hotStreak.streak} wins in a row`),
-      hl.mostGames && tile('🏃', 'Most active', esc(nameOf(hl.mostGames.id)), `${hl.mostGames.games} matches`),
-      hl.bestPair && tile('🤝', 'Best pair', names(hl.bestPair.ids), `won ${hl.bestPair.wins} of ${hl.bestPair.games}`),
+      hl.hotStreak && tile('🔥', t('Hot streak'), esc(nameOf(hl.hotStreak.id)), L`${hl.hotStreak.streak} wins in a row`),
+      hl.mostGames && tile('🏃', t('Most active'), esc(nameOf(hl.mostGames.id)), L`${hl.mostGames.games} matches`),
+      hl.bestPair && tile('🤝', t('Best pair'), names(hl.bestPair.ids), L`won ${hl.bestPair.wins} of ${hl.bestPair.games}`),
       hl.biggestWin && (() => {
         const m = hl.biggestWin.match, w = m.winner === 'A' ? m.teamA : m.teamB, l = m.winner === 'A' ? m.teamB : m.teamA;
-        return tile('💥', 'Biggest win', `${names(w)} <span class="vs-word">vs</span> <span class="loser">${names(l)}</span>`,
+        return tile('💥', t('Biggest win'), `${names(w)} <span class="vs-word">vs</span> <span class="loser">${names(l)}</span>`,
           `${Math.max(m.scoreA, m.scoreB)}–${Math.min(m.scoreA, m.scoreB)} · ${ddmm(m.playedAt.slice(0, 10)).slice(0, 5)}`);
       })(),
     ].filter(Boolean).join('');
@@ -590,32 +610,37 @@
     // Ranking list
     const value = (m) => {
       const r = R.rec[m.id];
-      if (ui.sort === 'winRate') return [r.games ? pct(r.winRate) : '–', `${Math.round(calc.rating[m.id])} rating`, ''];
-      if (ui.sort === 'wins') return [r.wins, r.wins === 1 ? 'win' : 'wins', ''];
-      if (ui.sort === 'games') return [r.games, r.games === 1 ? 'match' : 'matches', ''];
+      if (ui.sort === 'winRate') return [r.games ? pct(r.winRate) : '–', L`${Math.round(calc.rating[m.id])} rating`, ''];
+      if (ui.sort === 'wins') return [r.wins, r.wins === 1 ? t('win') : t('wins'), ''];
+      if (ui.sort === 'games') return [r.games, r.games === 1 ? t('match') : t('matches'), ''];
       const ch = R.change(m.id);
       return [Math.round(calc.rating[m.id]), sign(ch), ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'];
     };
+    const youTag = ` <span class="tag mini">${t('you')}</span>`;
+    const h2hTag = ` <span class="tag mini" title="${t('Same rating – ranked by head-to-head')}">H2H</span>`;
     const rows = R.ranked.map((m) => {
       const r = R.rec[m.id], [v, sub, cls] = value(m), p = R.place[m.id];
       return `<button class="rk-row" data-act="player" data-id="${m.id}">
         <span class="rk-no ${p <= 3 ? 'rk-top' : ''}">${p}</span>${avatar(m.id)}
-        <span class="grow rk-who"><b>${esc(m.name)}${r.streak >= 3 ? ' 🔥' : ''}${isMe(m.id) ? ' <span class="tag mini">you</span>' : ''}${ui.sort === 'rating' && R.h2h[m.id] ? ' <span class="tag mini" title="Same rating – ranked by head-to-head">H2H</span>' : ''}</b>
-          <small>${r.wins}W – ${r.losses}L · ${r.games} ${r.games === 1 ? 'match' : 'matches'} · ${r.sessions} ${r.sessions === 1 ? 'session' : 'sessions'}</small></span>
+        <span class="grow rk-who"><b>${esc(m.name)}${r.streak >= 3 ? ' 🔥' : ''}${isMe(m.id) ? youTag : ''}${ui.sort === 'rating' && R.h2h[m.id] ? h2hTag : ''}</b>
+          <small>${wl(r.wins, r.losses)} · ${cnt(r.games, t('match'), t('matches'))} · ${cnt(r.sessions, t('session'), t('sessions'))}</small></span>
         <span class="rk-val"><b>${v}</b><small class="${cls}">${sub}</small></span></button>`;
     }).join('');
+    const fresh = R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${calc.games[m.id]})</button>`).join(', ');
+    const foot = ui.period === 'all' ? t('Rating is the Elo score over all matches; ± is the change overall.')
+      : L`Rating is the Elo score over all matches; ± is the change in ${periodLabel()}.`;
 
     return `${pageHead()}
-      <div class="segs seg-group">${chip('period', 'month', ui.period, 'This month')}${chip('period', 'year', ui.period, 'This year')}${chip('period', 'all', ui.period, 'All time')}</div>
-      <div class="kpis">${kpi('Sessions', sessions.length, ICON.cal)}${kpi('Matches', hl.matches, ICON.paddleSm)}${kpi('Players', players, ICON.people)}${kpi('Court fees', PB.formatVnd(money), ICON.coin)}</div>
+      <div class="segs seg-group">${chip('period', 'month', ui.period, t('This month'))}${chip('period', 'year', ui.period, t('This year'))}${chip('period', 'all', ui.period, t('All time'))}</div>
+      <div class="kpis">${kpi(t('Sessions'), sessions.length, ICON.cal)}${kpi(t('Matches'), hl.matches, ICON.paddleSm)}${kpi(t('Players'), players, ICON.people)}${kpi(t('Court fees'), PB.formatVnd(money), ICON.coin)}</div>
       ${you}${podiumSec}
-      ${tiles ? `<section><h2 class="sec">Highlights · ${periodLabel()}</h2><div class="hls">${tiles}</div></section>` : ''}
+      ${tiles ? `<section><h2 class="sec">${t('Highlights')} · ${periodLabel()}</h2><div class="hls">${tiles}</div></section>` : ''}
       <section class="card board">
-        <div class="board-head"><h2 class="sec">${ICON.chart} Leaderboard</h2><small class="muted">${periodLabel()} · ${hl.matches} ${hl.matches === 1 ? 'match' : 'matches'}</small></div>
-        <div class="segs small"><span class="muted">Sort by</span>${chip('sort', 'rating', ui.sort, 'Rating')}${chip('sort', 'winRate', ui.sort, 'Win %')}${chip('sort', 'wins', ui.sort, 'Wins')}${chip('sort', 'games', ui.sort, 'Matches')}</div>
-        ${rows || '<p class="muted center">Nobody has played enough matches in this period.</p>'}
-        ${R.fresh.length ? `<p class="muted small fresh">Unranked (need ${PB.ELO.hideUntil} matches): ${R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${calc.games[m.id]})</button>`).join(', ')}</p>` : ''}
-        <p class="muted small foot">ⓘ Rating is the Elo score over all matches; ± is the change ${ui.period === 'all' ? 'overall' : 'in ' + periodLabel()}.</p>
+        <div class="board-head"><h2 class="sec">${ICON.chart} ${t('Leaderboard')}</h2><small class="muted">${periodLabel()} · ${cnt(hl.matches, t('match'), t('matches'))}</small></div>
+        <div class="segs small"><span class="muted">${t('Sort by')}</span>${chip('sort', 'rating', ui.sort, t('Rating'))}${chip('sort', 'winRate', ui.sort, t('Win %'))}${chip('sort', 'wins', ui.sort, t('Wins'))}${chip('sort', 'games', ui.sort, t('Matches'))}</div>
+        ${rows || `<p class="muted center">${t('Nobody has played enough matches in this period.')}</p>`}
+        ${R.fresh.length ? `<p class="muted small fresh">${L`Unranked (need ${PB.ELO.hideUntil} matches): ${fresh}`}</p>` : ''}
+        <p class="muted small foot">ⓘ ${foot}</p>
       </section>`;
   }
 
@@ -628,20 +653,24 @@
     const h2h = vsId ? PB.headToHead(id, vsId, db.matches) : null;
     const others = db.members.filter((x) => x.id !== id).map((x) => `<option value="${x.id}" ${x.id === vsId ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
     const box = (label, v) => `<div class="stat"><small>${label}</small><b>${v}</b></div>`;
+    const rating = Math.round(calc.rating[id]), games = cnt(calc.games[id], t('match'), t('matches'));
+    const noneYet = `<span class="muted">${t('none yet')}</span>`;
+    const partner = st.bestPartner ? `<b>${esc(nameOf(st.bestPartner.id))}</b> (${L`won ${st.bestPartner.wins} of ${st.bestPartner.games}`})` : noneYet;
+    const nemesis = st.nemesis ? `<b>${esc(nameOf(st.nemesis.id))}</b> (${L`lost ${st.nemesis.losses} of ${st.nemesis.games}`})` : noneYet;
     return `
-      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}</h2><small class="muted">${Math.round(calc.rating[id])} rating · ${calc.games[id]} ${calc.games[id] === 1 ? 'match' : 'matches'}</small></div></div>
+      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}</h2><small class="muted">${L`${rating} rating · ${games}`}</small></div></div>
       ${ratingChart(h, startOf(id))}
       <div class="stats">
-        ${box('Rating', Math.round(calc.rating[id]))}${box('Matches', all.games)}${box('W–L', `${all.wins}–${all.losses}`)}
-        ${box('Win %', all.games ? pct(all.winRate) : '–')}${box('Points for–against', `${all.pointsFor}–${all.pointsAgainst}`)}${box('Point diff', sign(all.pointDiff))}
-        ${box('Current streak', all.streak ? (all.streak > 0 ? `W${all.streak}` : `L${-all.streak}`) : '–')}${box('Best win streak', all.bestStreak)}${box('Sessions', all.sessions)}
+        ${box(t('Rating'), Math.round(calc.rating[id]))}${box(t('Matches'), all.games)}${box(t('W–L'), `${all.wins}–${all.losses}`)}
+        ${box(t('Win %'), all.games ? pct(all.winRate) : '–')}${box(t('Points for–against'), `${all.pointsFor}–${all.pointsAgainst}`)}${box(t('Point diff'), sign(all.pointDiff))}
+        ${box(t('Current streak'), streakText(all.streak))}${box(t('Best win streak'), all.bestStreak)}${box(t('Sessions'), all.sessions)}
       </div>
       ${badgeGrid(id)}
-      <p>🤝 Best partner: ${st.bestPartner ? `<b>${esc(nameOf(st.bestPartner.id))}</b> (won ${st.bestPartner.wins} of ${st.bestPartner.games})` : '<span class="muted">none yet</span>'}</p>
-      <p>😈 Nemesis: ${st.nemesis ? `<b>${esc(nameOf(st.nemesis.id))}</b> (lost ${st.nemesis.losses} of ${st.nemesis.games})` : '<span class="muted">none yet</span>'}</p>
-      <label>Head-to-head vs<select data-f="vs"><option value="">– choose –</option>${others}</select></label>
+      <p>🤝 ${L`Best partner: ${partner}`}</p>
+      <p>😈 ${L`Nemesis: ${nemesis}`}</p>
+      <label>${t('Head-to-head vs')}<select data-f="vs"><option value="">– ${t('choose')} –</option>${others}</select></label>
       ${h2h ? `<p class="center big">${esc(m.name)} <b>${h2h.aWins} – ${h2h.bWins}</b> ${esc(nameOf(vsId))}</p>` : ''}
-      <button class="btn block" data-act="close">Close</button>`;
+      <button class="btn block" data-act="close">${t('Close')}</button>`;
   }
 
   // Earned badges first (bright, with how many times), then the ones still to get (dim, with progress).
@@ -651,10 +680,10 @@
     const cell = (b, on) => {
       const e = got[b.key];
       const p = !on && b.need && prog[b.key] ? `<small class="bd-prog">${Math.min(prog[b.key], b.need)}/${b.need}</small>` : '';
-      return `<div class="bd ${on ? 'on' : ''}" title="${esc(b.desc)}"><span class="bd-ic">${b.icon}</span>
-        <b>${esc(b.name)}${on && e.count > 1 ? ` <i>×${e.count}</i>` : ''}</b><small>${esc(b.desc)}</small>${p}</div>`;
+      return `<div class="bd ${on ? 'on' : ''}" title="${esc(t(b.desc))}"><span class="bd-ic">${b.icon}</span>
+        <b>${esc(t(b.name))}${on && e.count > 1 ? ` <i>×${e.count}</i>` : ''}</b><small>${esc(t(b.desc))}</small>${p}</div>`;
     };
-    return `<section class="badges"><h3>Badges <span class="muted small">${have.length}/${PB.BADGES.length}</span></h3>
+    return `<section class="badges"><h3>${t('Badges')} <span class="muted small">${have.length}/${PB.BADGES.length}</span></h3>
       <div class="bd-grid">${have.map((b) => cell(b, true)).join('')}${rest.map((b) => cell(b, false)).join('')}</div></section>`;
   }
 
@@ -666,13 +695,14 @@
       const before = pts.filter((p) => p.at && p.at < r.from).pop() || pts[0];
       pts = [before].concat(pts.filter((p) => p.at >= r.from && p.at < r.to));
     }
-    if (pts.length < 3) return '<p class="muted small center chart-empty">Play a few more matches to see the rating chart.</p>';
+    if (pts.length < 3) return `<p class="muted small center chart-empty">${t('Play a few more matches to see the rating chart.')}</p>`;
     const vs = pts.map((p) => p.v);
     const lo = Math.min(...vs) - 8, hi = Math.max(...vs) + 8;
     const x = (i) => (i / (pts.length - 1)) * 100, y = (v) => (1 - (v - lo) / (hi - lo)) * 100;
     const line = pts.map((p, i) => `${x(i).toFixed(2)},${y(p.v).toFixed(2)}`).join(' ');
     const last = pts[pts.length - 1];
-    const data = pts.map((p, i) => `${Math.round(p.v)}|${i ? ddmm(p.at.slice(0, 10)).slice(0, 5) + ' ' + p.at.slice(11, 16) : 'Start'}`).join(';');
+    const data = pts.map((p, i) => `${Math.round(p.v)}|${i ? ddmm(p.at.slice(0, 10)).slice(0, 5) + ' ' + p.at.slice(11, 16) : t('Start')}`).join(';');
+    const n = pts.length - 1, from = Math.round(pts[0].v), to = Math.round(last.v);
     return `<div class="rchart" data-pts="${esc(data)}">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <line class="grid" x1="0" x2="100" y1="${y(start).toFixed(2)}" y2="${y(start).toFixed(2)}"/>
@@ -680,7 +710,7 @@
         <span class="rc-dot" style="left:100%;top:${y(last.v).toFixed(2)}%"></span>
         <span class="rc-tip" hidden></span>
       </div>
-      <p class="muted small center">Rating over ${pts.length - 1} matches: ${Math.round(pts[0].v)} → <b>${Math.round(last.v)}</b> · touch the chart to see each match</p>`;
+      <p class="muted small center">${L`Rating over ${n} matches: ${from} → <b>${to}</b> · touch the chart to see each match`}</p>`;
   }
 
   /* ---------- Share image (session summary as a PNG for Messenger / Zalo) ---------- */
@@ -688,14 +718,14 @@
     const m = ui.modal;
     const canSend = !!(m.blob && navigator.canShare && navigator.canShare({ files: [shareFile(m.blob)] }));
     const canCopy = !!(navigator.clipboard && window.ClipboardItem);
-    return `<h2>Summary image</h2>
-      <div class="share-prev">${m.url ? `<img src="${m.url}" alt="Session summary image">` : m.error ? `<p class="warn">${esc(m.error)}</p>` : '<p class="muted center">Creating image…</p>'}</div>
+    return `<h2>${t('Summary image')}</h2>
+      <div class="share-prev">${m.url ? `<img src="${m.url}" alt="${t('Session summary image')}">` : m.error ? `<p class="warn">${esc(m.error)}</p>` : `<p class="muted center">${t('Creating image…')}</p>`}</div>
       ${m.url ? `<div class="share-acts">
-        ${canSend ? '<button class="btn primary block" data-act="share-send">📤 Share (Messenger, Zalo…)</button>' : ''}
-        <div class="row">${canCopy ? `<button class="btn grow ${canSend ? '' : 'primary'}" data-act="share-copy">📋 Copy image</button>` : ''}
-        <button class="btn grow" data-act="share-save">⬇️ Download</button></div></div>
-        <p class="muted small center">${canSend ? 'Share opens Messenger or Zalo directly on your phone.' : 'Copy the image, then paste it (Ctrl+V) into a Messenger chat.'}</p>` : ''}
-      <button class="btn block" data-act="close">Close</button>`;
+        ${canSend ? `<button class="btn primary block" data-act="share-send">📤 ${t('Share (Messenger, Zalo…)')}</button>` : ''}
+        <div class="row">${canCopy ? `<button class="btn grow ${canSend ? '' : 'primary'}" data-act="share-copy">📋 ${t('Copy image')}</button>` : ''}
+        <button class="btn grow" data-act="share-save">⬇️ ${t('Download')}</button></div></div>
+        <p class="muted small center">${canSend ? t('Share opens Messenger or Zalo directly on your phone.') : t('Copy the image, then paste it (Ctrl+V) into a Messenger chat.')}</p>` : ''}
+      <button class="btn block" data-act="close">${t('Close')}</button>`;
   }
 
   const shareFile = (blob) => new File([blob], `kitchenking-${ui.modal.date || 'session'}.png`, { type: 'image/png' });
@@ -705,14 +735,15 @@
     if (!m || !m.blob) return;
     try {
       if (kind === 'send') await navigator.share({ files: [shareFile(m.blob)], title: 'Kitchen King' });
-      else if (kind === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': m.blob })]); toast('Image copied – paste it into Messenger'); }
+      else if (kind === 'copy') { await navigator.clipboard.write([new ClipboardItem({ 'image/png': m.blob })]); toast(t('Image copied – paste it into Messenger')); }
       else {
         const a = document.createElement('a');
         a.href = m.url; a.download = shareFile(m.blob).name; a.click();
       }
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      toast(kind === 'copy' ? 'This device can’t copy images – use Download instead' : 'Could not share: ' + (e.message || e));
+      const why = I18N.tr(String(e.message || e));
+      toast(kind === 'copy' ? t('This device can’t copy images – use Download instead') : L`Could not share: ${why}`);
     }
   }
 
@@ -760,7 +791,7 @@
         y = 300;
         // Stats
         y += 36;
-        const stats = [['Matches', ms.length], ['Players', people], ['Total', total ? PB.formatVnd(total) : '–'], ['Per player', total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–']];
+        const stats = [[t('Matches'), ms.length], [t('Players'), people], [t('Total'), total ? PB.formatVnd(total) : '–'], [t('Per player'), total ? PB.formatVnd(PB.sharePerPerson(total, people)) : '–']];
         const bw = (W - P * 2 - 16 * 3) / 4;
         stats.forEach(([l, v], i) => {
           const x = P + i * (bw + 16);
@@ -772,7 +803,7 @@
         // Podium
         const top = rows.slice(0, Math.min(3, rows.length));
         if (top.length) {
-          section('Top of the day');
+          section(t('Top of the day'));
           y += 40;
           const slots = top.length === 1 ? [[top[0], W / 2]] : [[top[1], W / 2 - 300], [top[0], W / 2], [top[2], W / 2 + 300]].filter(([r]) => r);
           const stepTop = y + 250;
@@ -787,21 +818,21 @@
             const sh = first ? 150 : r.place === 2 ? 124 : 108, by = stepTop + 180 - sh;
             rect(cx - 125, by, 250, sh, 20, first ? '#fbefc8' : r.place === 2 ? '#e8ecef' : '#f6e2d2');
             font(800, 44); text(pct(r.winRate), cx, by + 54, C.ink, 'center');
-            font(600, 24); text(`${r.wins}W – ${r.losses}L · Elo ${sign(r.elo)}`, cx, by + 90, C.muted, 'center');
+            font(600, 24); text(`${wl(r.wins, r.losses)} · Elo ${sign(r.elo)}`, cx, by + 90, C.muted, 'center');
           });
           y = stepTop + 180;
         }
         // Rest of the standings
         const rest = rows.slice(top.length);
         if (rest.length) {
-          section('Standings');
+          section(t('Standings'));
           rest.forEach((r) => {
             y += 14;
             rect(P, y, W - P * 2, 76, 18, C.card);
             font(800, 28); text(String(r.place), P + 34, y + 48, C.muted, 'center');
             avatarAt(r.id, P + 98, y + 38, 24);
             font(600, 30); text(fit(nameOf(r.id), 430), P + 140, y + 49, C.ink);
-            font(600, 26); text(`${r.wins}W – ${r.losses}L`, W - P - 300, y + 48, C.muted, 'right');
+            font(600, 26); text(wl(r.wins, r.losses), W - P - 300, y + 48, C.muted, 'right');
             font(800, 30); text(pct(r.winRate), W - P - 150, y + 49, C.ink, 'right');
             font(600, 26); text(sign(r.elo), W - P - 24, y + 48, r.elo > 0 ? C.up : r.elo < 0 ? C.down : C.muted, 'right');
             y += 76;
@@ -809,7 +840,7 @@
         }
         // Match results
         if (ms.length) {
-          section(`Results · ${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`);
+          section(`${t('Results')} · ${cnt(ms.length, t('match'), t('matches'))}`);
           const shown = ms.slice(0, 14);
           const half = (W - P * 2 - 150) / 2;
           shown.forEach((m, i) => {
@@ -819,20 +850,20 @@
             font(400, 22); text(`#${i + 1}`, P, y + 40, C.muted);
             font(m.winner === 'A' ? 800 : 400, 26); text(fit(a, half - 50), P + 50 + half - 50, y + 40, m.winner === 'A' ? C.ink : C.muted, 'right');
             rect(P + 50 + half - 50 + 14, y + 8, 122, 46, 14, C.brand);
-            font(800, 26); text(scored ? `${m.scoreA} – ${m.scoreB}` : (m.winner === 'A' ? 'Won – ' : '– Won'), P + 50 + half + 25, y + 40, '#f5f4ef', 'center');
+            font(800, 26); text(scored ? `${m.scoreA} – ${m.scoreB}` : (m.winner === 'A' ? `${t('Won')} – ` : `– ${t('Won')}`), P + 50 + half + 25, y + 40, '#f5f4ef', 'center');
             font(m.winner === 'B' ? 800 : 400, 26); text(fit(b, half - 50), P + 50 + half + 100, y + 40, m.winner === 'B' ? C.ink : C.muted);
             y += 54;
           });
-          if (ms.length > shown.length) { y += 40; font(400, 24); text(`… and ${ms.length - shown.length} more`, P, y, C.muted); }
+          if (ms.length > shown.length) { y += 40; font(400, 24); text(L`… and ${ms.length - shown.length} more`, P, y, C.muted); }
         }
         // New badges
         if (nb.length) {
-          section('New badges');
+          section(t('New badges'));
           y += 14;
           let x = P;
           nb.forEach((n) => {
             font(600, 26);
-            const label = `${n.badge.name} · ${nameOf(n.id)}`;
+            const label = `${t(n.badge.name)} · ${nameOf(n.id)}`;
             const w = Math.min(ctx.measureText(label).width + 90, W - P * 2);
             if (x + w > W - P) { x = P; y += 74; }
             rect(x, y, w, 60, 30, C.card);
@@ -845,7 +876,7 @@
         // Footer
         y += 70;
         font(600, 24);
-        text(isClosed(s) ? '🔒 Session closed' : 'Provisional – session not closed yet', P, y, C.muted);
+        text(isClosed(s) ? `🔒 ${t('Session closed')}` : t('Provisional – session not closed yet'), P, y, C.muted);
         text('Kitchen King · ' + location.host, W - P, y, C.muted, 'right');
         return y + 50;
       };
@@ -861,7 +892,8 @@
       Object.assign(forModal, { blob, url: URL.createObjectURL(blob), date: s.date });
     } catch (e) {
       if (ui.modal !== forModal) return;
-      forModal.error = 'Could not create the image: ' + (e.message || e);
+      const why = I18N.tr(String(e.message || e));
+      forModal.error = L`Could not create the image: ${why}`;
     }
     renderModal();
   }
@@ -870,21 +902,25 @@
   function viewMembers() {
     const list = db.members.slice().sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, 'vi'));
     const linked = db.members.filter((m) => m.userId).length;
-    const rows = list.map((m) => `
+    const youTag = ` <span class="tag mini">${t('you')}</span>`, adminTag = ` <span class="tag mini ok">${t('Admin')}</span>`;
+    const rows = list.map((m) => {
+      const rating = Math.round(calc.rating[m.id]), games = cnt(calc.games[m.id], t('match'), t('matches'));
+      return `
       <button class="mem ${m.active === false ? 'dim' : ''}" data-act="edit-member" data-id="${m.id}">
         ${avatar(m.id)}
-        <span class="grow"><b>${esc(m.name)}</b>${isMe(m.id) ? ' <span class="tag mini">you</span>' : ''}${remote && m.role === 'admin' ? ' <span class="tag mini ok">Admin</span>' : ''}${remote && m.userId ? ` <span class="linked" title="Signed in">${ICON.link}</span>` : ''}
-          <small>${Math.round(calc.rating[m.id])} rating · ${calc.games[m.id]} ${calc.games[m.id] === 1 ? 'match' : 'matches'}${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ' · inactive' : ''}</small>
-          ${Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(b.name)}">${b.icon}</span>`).join('')}</span>` : ''}</span>
+        <span class="grow"><b>${esc(m.name)}</b>${isMe(m.id) ? youTag : ''}${remote && m.role === 'admin' ? adminTag : ''}${remote && m.userId ? ` <span class="linked" title="${t('Signed in')}">${ICON.link}</span>` : ''}
+          <small>${L`${rating} rating · ${games}`}${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ` · ${t('inactive')}` : ''}</small>
+          ${Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(t(b.name))}">${b.icon}</span>`).join('')}</span>` : ''}</span>
         <span class="chev">›</span>
-      </button>`).join('');
-    const add = isAdmin() ? '<button class="btn primary grow" data-act="new-member">+ Add member</button>' : '';
-    const invite = remote && isAdmin() ? `<button class="btn grow" data-act="copy-invite">${ICON.link} Copy invite link</button>` : '';
+      </button>`;
+    }).join('');
+    const add = isAdmin() ? `<button class="btn primary grow" data-act="new-member">+ ${t('Add member')}</button>` : '';
+    const invite = remote && isAdmin() ? `<button class="btn grow" data-act="copy-invite">${ICON.link} ${t('Copy invite link')}</button>` : '';
     return `${pageHead()}
       ${viewJoinRequests()}
-      ${add || invite ? `<div class="row">${add}${invite}</div>` : '<p class="muted small">Tap your name to pick your icon or add your bank account.</p>'}
-      <div class="sec-row"><h2 class="sec">Members (${db.members.length})</h2>${remote ? `<span class="muted small">${linked} signed in</span>` : ''}</div>
-      <div class="card list">${rows || '<p class="muted center">No members yet.</p>'}</div>`;
+      ${add || invite ? `<div class="row">${add}${invite}</div>` : `<p class="muted small">${t('Tap your name to pick your icon or add your bank account.')}</p>`}
+      <div class="sec-row"><h2 class="sec">${L`Members (${db.members.length})`}</h2>${remote ? `<span class="muted small">${L`${linked} signed in`}</span>` : ''}</div>
+      <div class="card list">${rows || `<p class="muted center">${t('No members yet.')}</p>`}</div>`;
   }
 
   // Admins approve or decline people who opened the invite link.
@@ -895,11 +931,11 @@
     for (const c of String(m.id)) h = (h * 31 + c.charCodeAt(0)) | 0;
     const [bg, fg] = AV[pick.color != null ? pick.color : Math.abs(h) % 6];
     const initial = ((m.name || '').trim()[0] || '?').toUpperCase();
-    const icons = ['', ...AV_ICONS].map((ic) => `<button class="ap-ic ${pick.icon === ic ? 'on' : ''}" data-act="pick-icon" data-v="${ic}" title="${ic ? '' : 'Use my initial'}">${ic || esc(initial)}</button>`).join('');
-    const colors = AV.map(([b, f], i) => `<button class="ap-col ${pick.color === i ? 'on' : ''}" data-act="pick-color" data-v="${i}" style="background:${b};color:${f}" aria-label="Colour ${i + 1}">●</button>`).join('');
+    const icons = ['', ...AV_ICONS].map((ic) => `<button class="ap-ic ${pick.icon === ic ? 'on' : ''}" data-act="pick-icon" data-v="${ic}" title="${ic ? '' : t('Use my initial')}">${ic || esc(initial)}</button>`).join('');
+    const colors = AV.map(([b, f], i) => `<button class="ap-col ${pick.color === i ? 'on' : ''}" data-act="pick-color" data-v="${i}" style="background:${b};color:${f}" aria-label="${L`Colour ${i + 1}`}">●</button>`).join('');
     return `<div class="ap"><span class="av xl ${pick.icon ? 'emo' : ''}" style="background:${bg};color:${fg}">${esc(pick.icon || initial)}</span>
-      <div class="grow"><small class="muted">Your icon</small><div class="ap-icons">${icons}</div>
-      <small class="muted">Colour</small><div class="ap-cols">${colors}</div></div></div>`;
+      <div class="grow"><small class="muted">${t('Your icon')}</small><div class="ap-icons">${icons}</div>
+      <small class="muted">${t('Colour')}</small><div class="ap-cols">${colors}</div></div></div>`;
   }
 
   // Played a match, played in a session or booked one: deleting would change past results or costs.
@@ -913,16 +949,17 @@
     if (!list.length) return '';
     const rows = list.map((r) => {
       const existing = r.memberId && member(r.memberId);
-      const who = existing ? `as <b>${esc(existing.name)}</b> <span class="muted">(existing player)</span>`
-        : `as <b>${esc(r.newName || '?')}</b> <span class="muted">(new player)</span>`;
+      const name = esc(existing ? existing.name : r.newName || '?');
+      const who = existing ? L`wants to join as <b>${name}</b> <span class="muted">(existing player)</span>`
+        : L`wants to join as <b>${name}</b> <span class="muted">(new player)</span>`;
       return `<div class="req">
-        <div class="req-who"><span class="req-mail">${esc(r.email || 'Unknown account')}</span><span>wants to join ${who}</span>
-          <small class="muted">${r.at ? new Date(r.at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</small></div>
-        <div class="row"><button class="btn grow" data-act="decline-req" data-id="${r.id}">Decline</button>
-          <button class="btn primary grow" data-act="approve-req" data-id="${r.id}">Approve</button></div></div>`;
+        <div class="req-who"><span class="req-mail">${esc(r.email || t('Unknown account'))}</span><span>${who}</span>
+          <small class="muted">${r.at ? new Date(r.at).toLocaleString(I18N.lang === 'vi' ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</small></div>
+        <div class="row"><button class="btn grow" data-act="decline-req" data-id="${r.id}">${t('Decline')}</button>
+          <button class="btn primary grow" data-act="approve-req" data-id="${r.id}">${t('Approve')}</button></div></div>`;
     }).join('');
-    return `<section class="card reqs"><h3>🔔 Join requests (${list.length})</h3>
-      <p class="muted small">Only approve people you know. Approving links their account to that name, so their past matches and rating stay theirs.</p>${rows}</section>`;
+    return `<section class="card reqs"><h3>🔔 ${L`Join requests (${list.length})`}</h3>
+      <p class="muted small">${t('Only approve people you know. Approving links their account to that name, so their past matches and rating stay theirs.')}</p>${rows}</section>`;
   }
 
   function viewMemberForm() {
@@ -930,26 +967,31 @@
     const used = memberUsed(m.id);
     const saved = member(m.id), admin = isAdmin() && saved && !isMe(m.id);
     const banks = PB.BANKS.map(([bin, n]) => `<option value="${bin}" ${m.bank.bin === bin ? 'selected' : ''}>${n}</option>`).join('');
-    return `<h2>${member(m.id) ? 'Edit member' : 'Add member'}</h2>
+    const who = saved ? esc(saved.name) : '';
+    const removeNote = L`${who} has played or paid in this group, so their name stays in the match history and past costs. Removing signs their account out of this group and marks them inactive. Tick Active again later to bring them back.`;
+    const deleteNote = saved && saved.userId
+      ? L`${who} has no matches or sessions yet, so they can be deleted completely (their account also loses access to this group).`
+      : L`${who} has no matches or sessions yet, so they can be deleted completely.`;
+    return `<h2>${member(m.id) ? t('Edit member') : t('Add member')}</h2>
       ${viewAvatarPicker(m)}
-      <label>Name<input data-f="d.name" value="${esc(m.name)}" placeholder="e.g. Tuna"></label>
-      <fieldset><legend>Bank account for payments (used when this player books the court)</legend>
-        <label>Bank<select data-f="d.bin"><option value="">– none –</option>${banks}</select></label>
-        <label>Account number<input data-f="d.account" inputmode="numeric" value="${esc(m.bank.account)}"></label>
-        <label>Account holder<input data-f="d.bankName" value="${esc(m.bank.name)}" placeholder="NGUYEN VAN A"></label>
+      <label>${t('Name')}<input data-f="d.name" value="${esc(m.name)}" placeholder="${t('e.g. Tuna')}"></label>
+      <fieldset><legend>${t('Bank account for payments (used when this player books the court)')}</legend>
+        <label>${t('Bank')}<select data-f="d.bin"><option value="">– ${t('none')} –</option>${banks}</select></label>
+        <label>${t('Account number')}<input data-f="d.account" inputmode="numeric" value="${esc(m.bank.account)}"></label>
+        <label>${t('Account holder')}<input data-f="d.bankName" value="${esc(m.bank.name)}" placeholder="NGUYEN VAN A"></label>
       </fieldset>
-      ${member(m.id) && isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.active" ${m.active !== false ? 'checked' : ''}> Active</label>` : ''}
-      ${remote && isAdmin() && m.userId && !isMe(m.id) ? `<label class="row"><input type="checkbox" data-f="d.admin" ${m.role === 'admin' ? 'checked' : ''}> Admin (edit costs, delete matches, manage members)</label>` : ''}
+      ${member(m.id) && isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.active" ${m.active !== false ? 'checked' : ''}> ${t('Active')}</label>` : ''}
+      ${remote && isAdmin() && m.userId && !isMe(m.id) ? `<label class="row"><input type="checkbox" data-f="d.admin" ${m.role === 'admin' ? 'checked' : ''}> ${t('Admin (edit costs, delete matches, manage members)')}</label>` : ''}
       ${admin && (used ? saved.userId || saved.active !== false : true) ? `<div class="danger-zone">
         ${used
-          ? `<button class="btn danger block" data-act="remove-member">Remove from group</button>
-             <p class="muted small">${esc(saved.name)} has played or paid in this group, so their name stays in the match history and past costs. Removing signs their account out of this group and marks them inactive. Tick Active again later to bring them back.</p>`
-          : `<button class="btn danger block" data-act="del-member">Delete member</button>
-             <p class="muted small">${esc(saved.name)} has no matches or sessions yet, so they can be deleted completely${saved.userId ? ' (their account also loses access to this group)' : ''}.</p>`}
+          ? `<button class="btn danger block" data-act="remove-member">${t('Remove from group')}</button>
+             <p class="muted small">${removeNote}</p>`
+          : `<button class="btn danger block" data-act="del-member">${t('Delete member')}</button>
+             <p class="muted small">${deleteNote}</p>`}
       </div>` : ''}
       <div class="row">
-        <button class="btn grow" data-act="close">Cancel</button>
-        <button class="btn primary grow" data-act="save-member">Save</button>
+        <button class="btn grow" data-act="close">${t('Cancel')}</button>
+        <button class="btn primary grow" data-act="save-member">${t('Save')}</button>
       </div>`;
   }
 
@@ -957,53 +999,62 @@
   function viewSettings() {
     const dis = isAdmin() ? '' : 'disabled';
     return `
+      <div class="card"><h3>${t('Language')}</h3>${langSwitch()}</div>
       ${remote ? viewAccount() : ''}
-      <div class="card"><label>Group name<input data-f="group.name" value="${esc(db.group.name)}" ${dis}></label></div>
+      <div class="card"><label>${t('Group name')}<input data-f="group.name" value="${esc(db.group.name)}" ${dis}></label></div>
       ${viewEloRules()}
-      <div class="card"><h3>Data</h3>
-        ${remote ? '<p class="muted small">Data is stored in Supabase, shared by the whole group and updated live.</p><div class="row wrap"><button class="btn" data-act="export">Download backup</button></div></div>'
-          : `<p class="muted small">Data is stored on this device only. Fill in config.js to share it with the group through Supabase.</p>
-        <div class="row wrap"><button class="btn" data-act="export">Download backup</button>
-        <label class="btn">Import backup<input type="file" accept="application/json" data-f="import" hidden></label>
-        <button class="btn danger" data-act="reset">Delete all data</button></div></div>`}`;
+      <div class="card"><h3>${t('Data')}</h3>
+        ${remote ? `<p class="muted small">${t('Data is stored in Supabase, shared by the whole group and updated live.')}</p><div class="row wrap"><button class="btn" data-act="export">${t('Download backup')}</button></div></div>`
+          : `<p class="muted small">${t('Data is stored on this device only. Fill in config.js to share it with the group through Supabase.')}</p>
+        <div class="row wrap"><button class="btn" data-act="export">${t('Download backup')}</button>
+        <label class="btn">${t('Import backup')}<input type="file" accept="application/json" data-f="import" hidden></label>
+        <button class="btn danger" data-act="reset">${t('Delete all data')}</button></div></div>`}`;
+  }
+
+  // Language buttons: each name is always written in its own language.
+  function langSwitch(compact) {
+    const b = (v, label) => `<button class="seg ${I18N.lang === v ? 'on' : ''}" data-act="lang" data-v="${v}" lang="${v}">${label}</button>`;
+    return compact ? `<div class="segs small lang-switch">${b('en', 'EN')}${b('vi', 'VI')}</div>`
+      : `<div class="segs seg-group">${b('en', 'English')}${b('vi', 'Tiếng Việt')}</div>`;
   }
 
   // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
   // same functions the ratings use, so the numbers here always match the app.
   function viewEloRules() {
     const E = PB.ELO, win = E.k / 2, winNew = E.kNew / 2;
-    return `<div class="card elo"><h3>How the rating works <span class="tag mini">Fixed</span></h3>
-      <p class="muted small">The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.</p>
+    return `<div class="card elo"><h3>${t('How the rating works')} <span class="tag mini">${t('Fixed')}</span></h3>
+      <p class="muted small">${t('The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.')}</p>
       <ol class="rules">
-        <li><b>Starting rating</b>: everyone starts at <b>${E.start}</b>.</li>
-        <li><b>Win: +${win}</b> · <b>Loss: −${win}</b> for every player on the team.</li>
-        <li>Each player’s first <b>${E.newGames} matches</b> count <b>±${winNew}</b> so new players find their level faster.</li>
-        <li>The opponents’ rating and the score margin do not matter: 11–9 and 11–0 are worth the same.</li>
-        <li><b>Equal ratings</b> are ranked by head-to-head: wins minus losses in matches where those players faced each other. Still equal = shared place.</li>
-        <li>Players appear on the leaderboard after <b>${E.hideUntil} matches</b>.</li>
+        <li>${L`<b>Starting rating</b>: everyone starts at <b>${E.start}</b>.`}</li>
+        <li>${L`<b>Win: +${win}</b> · <b>Loss: −${win}</b> for every player on the team.`}</li>
+        <li>${L`Each player’s first <b>${E.newGames} matches</b> count <b>±${winNew}</b> so new players find their level faster.`}</li>
+        <li>${t('The opponents’ rating and the score margin do not matter: 11–9 and 11–0 are worth the same.')}</li>
+        <li>${L`<b>Equal ratings</b> are ranked by head-to-head: wins minus losses in matches where those players faced each other. Still equal = shared place.`}</li>
+        <li>${L`Players appear on the leaderboard after <b>${E.hideUntil} matches</b>.`}</li>
       </ol>
-      <h4>Examples (players past their first ${E.newGames} matches)</h4>
+      <h4>${L`Examples (players past their first ${E.newGames} matches)`}</h4>
       <div class="ex">
-        <div><span>Win 11–9</span><b class="up">+${win}</b></div>
-        <div><span>Win 11–0 against the top-rated team</span><b class="up">+${win}</b></div>
-        <div><span>Lose 9–11</span><b class="down">−${win}</b></div>
+        <div><span>${t('Win 11–9')}</span><b class="up">+${win}</b></div>
+        <div><span>${t('Win 11–0 against the top-rated team')}</span><b class="up">+${win}</b></div>
+        <div><span>${t('Lose 9–11')}</span><b class="down">−${win}</b></div>
       </div>
-      <p class="muted small">So a rating is ${E.start} + ${win} × (wins − losses), plus a little extra movement in each player’s first ${E.newGames} matches.</p></div>`;
+      <p class="muted small">${L`So a rating is ${E.start} + ${win} × (wins − losses), plus a little extra movement in each player’s first ${E.newGames} matches.`}</p></div>`;
   }
 
   function viewAccount() {
     const m = member(me().memberId);
     const left = isAdmin() && Store.localLeftovers();
-    return `<div class="card"><h3>Account</h3>
-      <p>${esc(me().email || '')}<br>In this group as <b>${esc(m ? m.name : '?')}</b> · ${isAdmin() ? 'admin' : 'member'}</p>
+    const asName = esc(m ? m.name : '?'), role = isAdmin() ? t('admin') : t('member');
+    return `<div class="card"><h3>${t('Account')}</h3>
+      <p>${esc(me().email || '')}<br>${L`In this group as <b>${asName}</b> · ${role}`}</p>
       <div class="row wrap">
-        ${isAdmin() ? '<button class="btn" data-act="copy-invite">🔗 Copy invite link</button>' : ''}
-        ${m ? `<button class="btn" data-act="edit-member" data-id="${m.id}">${avatar(m.id, 'sm')} My icon &amp; profile</button>` : ''}
-        <button class="btn" data-act="groups">👥 Groups (${myGroups().length})</button>
-        <button class="btn" data-act="logout">Sign out</button>
+        ${isAdmin() ? `<button class="btn" data-act="copy-invite">🔗 ${t('Copy invite link')}</button>` : ''}
+        ${m ? `<button class="btn" data-act="edit-member" data-id="${m.id}">${avatar(m.id, 'sm')} ${t('My icon &amp; profile')}</button>` : ''}
+        <button class="btn" data-act="groups">👥 ${L`Groups (${myGroups().length})`}</button>
+        <button class="btn" data-act="logout">${t('Sign out')}</button>
       </div>
-      ${left ? `<p class="muted small">This device still has old data not yet in the group: ${left.members.length} players, ${left.sessions.length} sessions, ${left.matches.length} matches. Players with the same name are merged.</p>
-        <div class="row wrap"><button class="btn primary" data-act="upload-local">Upload to group</button><button class="btn" data-act="forget-local">Discard old data</button></div>` : ''}
+      ${left ? `<p class="muted small">${L`This device still has old data not yet in the group: ${left.members.length} players, ${left.sessions.length} sessions, ${left.matches.length} matches. Players with the same name are merged.`}</p>
+        <div class="row wrap"><button class="btn primary" data-act="upload-local">${t('Upload to group')}</button><button class="btn" data-act="forget-local">${t('Discard old data')}</button></div>` : ''}
     </div>`;
   }
 
@@ -1014,16 +1065,20 @@
       const on = g.id === me().groupId;
       return `<button class="grp ${on ? 'on' : ''}" data-act="switch-group" data-id="${g.id}" ${on ? 'disabled' : ''}>
         <span class="grp-ic">${esc((g.name.trim()[0] || '?').toUpperCase())}</span>
-        <span class="grow"><b>${esc(g.name)}</b><small>${g.role === 'admin' ? 'Admin' : 'Member'}</small></span>
-        ${on ? '<span class="tag mini">Current</span>' : '<span class="muted">Open ›</span>'}</button>`;
+        <span class="grow"><b>${esc(g.name)}</b><small>${g.role === 'admin' ? t('Admin') : t('Member')}</small></span>
+        ${on ? `<span class="tag mini">${t('Current')}</span>` : `<span class="muted">${t('Open')} ›</span>`}</button>`;
     }).join('');
-    return `<h2>Your groups</h2>
-      <p class="muted small">Play with different crews? Each group has its own members, sessions, ratings and money. To join someone else’s group, open the invite link their admin sends you.</p>
-      <div class="grp-list">${rows}${(me().pending || []).map((r) => `<div class="grp wait">
-        <span class="grp-ic">⏳</span><span class="grow"><b>${esc(r.group_name)}</b><small>Waiting for an admin to approve (as ${esc(r.name || '?')})</small></span>
-        <button class="btn" data-act="cancel-req" data-id="${r.id}">Cancel</button></div>`).join('')}</div>
-      <div class="row"><button class="btn grow" data-act="close">Close</button>
-        <button class="btn primary grow" data-act="new-group">+ New group</button></div>`;
+    const pending = (me().pending || []).map((r) => {
+      const as = esc(r.name || '?');
+      return `<div class="grp wait">
+        <span class="grp-ic">⏳</span><span class="grow"><b>${esc(r.group_name)}</b><small>${L`Waiting for an admin to approve (as ${as})`}</small></span>
+        <button class="btn" data-act="cancel-req" data-id="${r.id}">${t('Cancel')}</button></div>`;
+    }).join('');
+    return `<h2>${t('Your groups')}</h2>
+      <p class="muted small">${t('Play with different crews? Each group has its own members, sessions, ratings and money. To join someone else’s group, open the invite link their admin sends you.')}</p>
+      <div class="grp-list">${rows}${pending}</div>
+      <div class="row"><button class="btn grow" data-act="close">${t('Close')}</button>
+        <button class="btn primary grow" data-act="new-group">+ ${t('New group')}</button></div>`;
   }
 
   // Adding members writes to the members table, which only admins may do online.
@@ -1057,89 +1112,102 @@
     const chips = people.map((m) => chip(m, avatar(m.id, 'sm'))).join('')
       + (d.newPeople || []).map((m) => chip(m, `<span class="av sm new">${esc((m.name[0] || '?').toUpperCase())}</span>`)).join('');
     const add = canAddMember()
-      ? `<div class="row ns-add"><input id="ns-new" class="grow" value="${esc(d.newName || '')}" placeholder="New player’s name" maxlength="40" enterkeyhint="done">
-          <button class="btn" data-act="ns-add">+ Add</button></div>`
-      : '<p class="muted small">Someone new? Ask an admin to add them on the Members tab.</p>';
+      ? `<div class="row ns-add"><input id="ns-new" class="grow" value="${esc(d.newName || '')}" placeholder="${t('New player’s name')}" maxlength="40" enterkeyhint="done">
+          <button class="btn" data-act="ns-add">+ ${t('Add')}</button></div>`
+      : `<p class="muted small">${t('Someone new? Ask an admin to add them on the Members tab.')}</p>`;
     const opts = db.members.filter((m) => m.active !== false || m.id === d.bookerId)
       .map((m) => `<option value="${m.id}" ${m.id === d.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
-    return `<h2>New session</h2>
+    const n = d.players.length;
+    return `<h2>${t('New session')}</h2>
       <div class="row wrap">
-        <label class="grow">Date<input id="ns-date" type="date" value="${esc(d.date)}"></label>
-        <label class="grow">Venue<input id="ns-venue" value="${esc(d.venue)}" placeholder="e.g. Cau Giay Court"></label>
+        <label class="grow">${t('Date')}<input id="ns-date" type="date" value="${esc(d.date)}"></label>
+        <label class="grow">${t('Venue')}<input id="ns-venue" value="${esc(d.venue)}" placeholder="${t('e.g. Cau Giay Court')}"></label>
       </div>
-      <label>Court booker (receives payment)<select id="ns-booker"><option value="">– choose later –</option>${opts}</select></label>
-      <div class="ns-head"><b>Players (${d.players.length})</b>
-        <span>${last && last.attendees.length ? '<button class="link" data-act="ns-same">Same as last session</button>' : ''}
-        ${d.players.length ? ' · <button class="link" data-act="ns-clear">Clear</button>' : ''}</span></div>
-      <div class="ns-list">${chips || '<p class="muted">No members yet – add the first players below.</p>'}</div>
+      <label>${t('Court booker (receives payment)')}<select id="ns-booker"><option value="">– ${t('choose later')} –</option>${opts}</select></label>
+      <div class="ns-head"><b>${L`Players (${n})`}</b>
+        <span>${last && last.attendees.length ? `<button class="link" data-act="ns-same">${t('Same as last session')}</button>` : ''}
+        ${n ? ` · <button class="link" data-act="ns-clear">${t('Clear')}</button>` : ''}</span></div>
+      <div class="ns-list">${chips || `<p class="muted">${t('No members yet – add the first players below.')}</p>`}</div>
       ${add}
-      <p class="muted small">Tap in the order people arrive – the number decides who waits longest for the first games.</p>
-      <div class="row"><button class="btn grow" data-act="close">Cancel</button>
-        <button class="btn primary grow" data-act="create-session">Create session${d.players.length ? ` · ${d.players.length} players` : ''}</button></div>`;
+      <p class="muted small">${t('Tap in the order people arrive – the number decides who waits longest for the first games.')}</p>
+      <div class="row"><button class="btn grow" data-act="close">${t('Cancel')}</button>
+        <button class="btn primary grow" data-act="create-session">${n ? L`Create session · ${n} players` : t('Create session')}</button></div>`;
   }
 
   function viewNewGroup() {
     const mine = member(me().memberId);
-    return `<h2>New group</h2>
-      <p class="muted small">You’ll be the admin. Then copy the invite link (Settings) and send it to the players.</p>
-      <label>Group name<input id="ng-group" placeholder="e.g. Sunday Crew" maxlength="60"></label>
-      <label>Your name in this group<input id="ng-name" value="${esc(mine ? mine.name : '')}" maxlength="40"></label>
-      <div class="row"><button class="btn grow" data-act="groups">Back</button>
-        <button class="btn primary grow" data-act="create-new-group">Create group</button></div>`;
+    return `<h2>${t('New group')}</h2>
+      <p class="muted small">${t('You’ll be the admin. Then copy the invite link (Settings) and send it to the players.')}</p>
+      <label>${t('Group name')}<input id="ng-group" placeholder="${t('e.g. Sunday Crew')}" maxlength="60"></label>
+      <label>${t('Your name in this group')}<input id="ng-name" value="${esc(mine ? mine.name : '')}" maxlength="40"></label>
+      <div class="row"><button class="btn grow" data-act="groups">${t('Back')}</button>
+        <button class="btn primary grow" data-act="create-new-group">${t('Create group')}</button></div>`;
   }
 
   /* ---------- Sign-in / group gate ---------- */
+  // The language switch sits under every sign-in / group screen so people can change it before signing in.
   function viewGate() {
+    const body = gateBody();
+    return gate.state === 'loading' ? body : body + langSwitch(true);
+  }
+
+  function gateBody() {
     const g = gate;
     const logo = `<div class="gate-logo"><img src="icons/icon.svg" alt=""><h2>Kitchen<em>King</em></h2>
-      <p class="muted">Elo rankings · fair rotations · split court fees</p></div>`;
-    const foot = '<p class="gate-foot">🛡 Shared group data, synced securely · <a href="privacy.html">Privacy</a></p>';
+      <p class="muted">${t('Elo rankings · fair rotations · split court fees')}</p></div>`;
+    const foot = `<p class="gate-foot">🛡 ${t('Shared group data, synced securely')} · <a href="privacy.html">${t('Privacy')}</a></p>`;
     const google = '<svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.5 5.8c4.4-4 6.8-10 6.8-17.2z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.9-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
-    if (g.state === 'loading') return '<p class="muted center">Loading…</p>';
-    if (g.state === 'error') return `${logo}<p class="warn center">${esc(g.message)}</p><button class="btn primary block" data-act="retry">Try again</button>`;
+    if (g.state === 'loading') return `<p class="muted center">${t('Loading…')}</p>`;
+    if (g.state === 'error') return `${logo}<p class="warn center">${esc(I18N.tr(g.message))}</p><button class="btn primary block" data-act="retry">${t('Try again')}</button>`;
+    const signOut = `<button class="btn block" data-act="logout">${t('Sign out')}</button>`;
     if (g.state === 'login') {
-      if (g.sent) return `${logo}<div class="card center gate-card"><p>📧 Sign-in email sent to <b>${esc(g.sent)}</b>.</p>
-        <p class="muted small">Open the link in the email on this device. If the email has a code, enter it here (this also works when the app is installed on your home screen). No email? Check your spam folder.</p>
-        <input id="gate-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Code from the email (if any)">
-        <button class="btn primary block" data-act="login-code">Confirm code</button></div>
-        <button class="btn block" data-act="retry">Back</button>`;
+      const sentTo = esc(g.sent);
+      if (g.sent) return `${logo}<div class="card center gate-card"><p>📧 ${L`Sign-in email sent to <b>${sentTo}</b>.`}</p>
+        <p class="muted small">${t('Open the link in the email on this device. If the email has a code, enter it here (this also works when the app is installed on your home screen). No email? Check your spam folder.')}</p>
+        <input id="gate-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="${t('Code from the email (if any)')}">
+        <button class="btn primary block" data-act="login-code">${t('Confirm code')}</button></div>
+        <button class="btn block" data-act="retry">${t('Back')}</button>`;
       const join = new URLSearchParams(location.search).get('join');
       return `<div class="gate">${logo}
         <div class="card gate-card">
-          ${join ? '<p class="invite">🎉 You’ve been invited to a group. Sign in to continue.</p>' : ''}
-          <button class="btn google block" data-act="login-google">${google} Continue with Google</button>
-          <div class="or"><span>or get a sign-in link by email</span></div>
+          ${join ? `<p class="invite">🎉 ${t('You’ve been invited to a group. Sign in to continue.')}</p>` : ''}
+          <button class="btn google block" data-act="login-google">${google} ${t('Continue with Google')}</button>
+          <div class="or"><span>${t('or get a sign-in link by email')}</span></div>
           <input id="gate-email" type="email" placeholder="you@example.com" autocomplete="email">
-          <button class="btn primary block" data-act="login-email">Email me a sign-in link</button>
+          <button class="btn primary block" data-act="login-email">${t('Email me a sign-in link')}</button>
         </div>${foot}</div>`;
     }
     if (g.state === 'nogroup') {
-      return `${logo}<p class="center">You’re not in a group yet. If you were invited, open the <b>invite link</b> your admin sent you.</p>
-        <div class="card"><h3>Or create a new group (you’ll be the admin)</h3>
-          <label>Group name<input id="gate-group" value="Pickleball Group"></label>
-          <label>Your name in the group<input id="gate-name" placeholder="e.g. Tuna"></label>
-          <button class="btn primary block" data-act="create-group">Create group</button></div>
-        <button class="btn block" data-act="logout">Sign out</button>`;
+      return `${logo}<p class="center">${t('You’re not in a group yet. If you were invited, open the <b>invite link</b> your admin sent you.')}</p>
+        <div class="card"><h3>${t('Or create a new group (you’ll be the admin)')}</h3>
+          <label>${t('Group name')}<input id="gate-group" value="${t('Pickleball Group')}"></label>
+          <label>${t('Your name in the group')}<input id="gate-name" placeholder="${t('e.g. Tuna')}"></label>
+          <button class="btn primary block" data-act="create-group">${t('Create group')}</button></div>
+        ${signOut}`;
     }
     if (g.state === 'join') {
       const names = g.info.members.map((m) => `<button class="chip" data-act="claim" data-id="${m.id}">${esc(m.name)}</button>`).join('');
-      return `${logo}<p class="center">Join <b>${esc(g.info.name)}</b></p>
-        <p class="muted small center">Pick your name or add a new one. A group admin approves your request before you can see the group.</p>
-        <div class="card"><h3>Which one is you?</h3>
-          ${names ? `<div class="picker">${names}</div>` : '<p class="muted">No unclaimed names left.</p>'}</div>
-        <div class="card"><h3>My name isn’t listed</h3>
-          <label>Your name<input id="gate-name" placeholder="e.g. Tuna"></label>
-          <button class="btn primary block" data-act="claim-new">Ask to join</button></div>
-        <button class="btn block" data-act="logout">Sign out</button>`;
+      const group = esc(g.info.name);
+      return `${logo}<p class="center">${L`Join <b>${group}</b>`}</p>
+        <p class="muted small center">${t('Pick your name or add a new one. A group admin approves your request before you can see the group.')}</p>
+        <div class="card"><h3>${t('Which one is you?')}</h3>
+          ${names ? `<div class="picker">${names}</div>` : `<p class="muted">${t('No unclaimed names left.')}</p>`}</div>
+        <div class="card"><h3>${t('My name isn’t listed')}</h3>
+          <label>${t('Your name')}<input id="gate-name" placeholder="${t('e.g. Tuna')}"></label>
+          <button class="btn primary block" data-act="claim-new">${t('Ask to join')}</button></div>
+        ${signOut}`;
     }
     if (g.state === 'pending') {
-      const rows = g.requests.map((r) => `<div class="card req-wait"><div class="grow"><b>${esc(r.group_name)}</b>
-          <small class="muted">as ${esc(r.name || '?')} · waiting for an admin</small></div>
-        <button class="btn" data-act="cancel-req" data-id="${r.id}">Cancel</button></div>`).join('');
-      return `${logo}<p class="center">⏳ <b>Request sent.</b> A group admin needs to approve it. This page checks again by itself, or tap the button below.</p>
+      const rows = g.requests.map((r) => {
+        const as = esc(r.name || '?');
+        return `<div class="card req-wait"><div class="grow"><b>${esc(r.group_name)}</b>
+          <small class="muted">${L`as ${as} · waiting for an admin`}</small></div>
+        <button class="btn" data-act="cancel-req" data-id="${r.id}">${t('Cancel')}</button></div>`;
+      }).join('');
+      return `${logo}<p class="center">⏳ ${t('<b>Request sent.</b> A group admin needs to approve it. This page checks again by itself, or tap the button below.')}</p>
         ${rows}
-        <button class="btn primary block" data-act="retry">Check again</button>
-        <button class="btn block" data-act="logout">Sign out</button>`;
+        <button class="btn primary block" data-act="retry">${t('Check again')}</button>
+        ${signOut}`;
     }
     return '';
   }
@@ -1167,26 +1235,26 @@
     },
     'ns-add': () => {
       const d = readNewSession(), name = (d.newName || '').trim();
-      if (!name) { toast('Type the new player’s name'); return; }
+      if (!name) { toast(t('Type the new player’s name')); return; }
       d.newPeople = d.newPeople || [];
-      if (nameTaken(name, d.newPeople)) { toast('This name is already in the group – pick it from the list'); return; }
+      if (nameTaken(name, d.newPeople)) { toast(t('This name is already in the group – pick it from the list')); return; }
       const m = blankMember(name);
       d.newPeople.push(m); d.players.push(m.id); d.newName = '';
       renderModal(); const el = $('#ns-new'); if (el) el.focus();
     },
     'pt-add': () => {
       const s = session(ui.sessionId), el = $('#pt-new'), name = (el && el.value || '').trim();
-      if (!name) { toast('Type the new player’s name'); return; }
-      if (nameTaken(name)) { toast('This name is already in the group – tap it in the list'); return; }
+      if (!name) { toast(t('Type the new player’s name')); return; }
+      if (nameTaken(name)) { toast(t('This name is already in the group – tap it in the list')); return; }
       const m = blankMember(name);
       db.members.push(m); s.attendees.push({ id: m.id, at: `${s.date}T${nowTime()}` });
-      commit(`${name} added`); const box = $('#pt-new'); if (box) box.focus();
+      commit(L`${name} added`); const box = $('#pt-new'); if (box) box.focus();
     },
     'ns-clear': () => { readNewSession().players = []; renderModal(); },
     'create-session': () => {
       const d = readNewSession();
-      if (!d.date) { toast('Pick a date'); return; }
-      if (!d.players.length && !confirm('No players picked. Create the session anyway? You can add them later on the Players tab.')) return;
+      if (!d.date) { toast(t('Pick a date')); return; }
+      if (!d.players.length && !confirm(t('No players picked. Create the session anyway? You can add them later on the Players tab.'))) return;
       // Pick order sets the queue tie-break (earlier = waits longer), one second apart.
       const t0 = new Date();
       const at = (i) => { const x = new Date(t0.getTime() + i * 1000); return `${d.date}T${pad(x.getHours())}:${pad(x.getMinutes())}:${pad(x.getSeconds())}`; };
@@ -1194,23 +1262,23 @@
       const s = { id: Store.uid(), date: d.date, venue: d.venue.trim(), outdoor: false, bookerId: d.bookerId,
         attendees: d.players.map((id, i) => ({ id, at: at(i) })), expenses: [], paid: {} };
       // Only an admin or the booker may add costs (database rule), so only they get the empty "Court fee" line.
-      if (!remote || canMoney(s)) s.expenses.push({ id: Store.uid(), label: 'Court fee', amount: 0 });
+      if (!remote || canMoney(s)) s.expenses.push({ id: Store.uid(), label: t('Court fee'), amount: 0 });
       db.sessions.push(s); ui.sessionId = s.id; ui.sub = s.attendees.length ? 'matches' : 'people'; ui.modal = null;
-      commit('Session created');
+      commit(t('Session created'));
     },
     'open-session': (el) => { ui.sessionId = el.dataset.id; ui.sub = isClosed(session(el.dataset.id)) ? 'rank' : 'matches'; render(); },
     'close-session': () => {
       const s = session(ui.sessionId);
       if (!closeChecks(s, sessionMatches(s.id)).every((c) => c.ok)) return;
-      if (!confirm('Close this session? Scores, attendance and payments will be locked and nobody can change them.')) return;
+      if (!confirm(t('Close this session? Scores, attendance and payments will be locked and nobody can change them.'))) return;
       s.closedAt = new Date().toISOString(); s.closedBy = (me() && me().memberId) || null;
-      commit('Session closed 🔒');
+      commit(t('Session closed 🔒'));
     },
     reopen: () => {
       const s = session(ui.sessionId);
-      if (!isAdmin() || !confirm('Reopen this session for editing? Remember to close it again when you are done.')) return;
+      if (!isAdmin() || !confirm(t('Reopen this session for editing? Remember to close it again when you are done.'))) return;
       s.closedAt = null; s.closedBy = null;
-      commit('Session reopened');
+      commit(t('Session reopened'));
     },
     share: () => { ui.modal = { type: 'share', sessionId: ui.sessionId }; render(); makeShareImage(session(ui.sessionId)); },
     'share-send': () => shareImage('send'),
@@ -1246,7 +1314,7 @@
       const current = keys.find((k) => at(k) === id);
       if (current) { put(current, null); f.active = current; renderModal(); return; }
       const key = f.active || keys.find((k) => !at(k));
-      if (!key) { toast('All spots are filled – tap a spot on the court to swap'); return; }
+      if (!key) { toast(t('All spots are filled – tap a spot on the court to swap')); return; }
       put(key, id);
       f.active = keys.find((k) => !at(k)) || null;
       renderModal();
@@ -1254,7 +1322,7 @@
     suggest: () => {
       const f = ui.form, s = session(f.sessionId);
       const next = PB.suggestNext(s.attendees, sessionMatches(s.id), calc.rating, f.format);
-      if (!next) { toast('Not enough players in this session'); return; }
+      if (!next) { toast(t('Not enough players in this session')); return; }
       f.A = next.teamA.slice(); f.B = next.teamB.slice(); f.active = null; renderModal();
     },
     keep: () => {
@@ -1266,7 +1334,7 @@
     score: (el) => { const k = 'score' + el.dataset.v; ui.form[k] = Math.max(0, ui.form[k] + +el.dataset.d); renderModal(); },
     'score-set': (el) => { ui.form['score' + el.dataset.v] = ui.form.gameTo; renderModal(); },
     winner: (el) => { ui.form.manualWinner = el.dataset.v; renderModal(); },
-    'save-match': () => { if (saveMatch()) { ui.modal = null; ui.form = null; commit('Match saved'); } },
+    'save-match': () => { if (saveMatch()) { ui.modal = null; ui.form = null; commit(t('Match saved')); } },
     'save-next': () => {
       const saved = saveMatch();
       if (!saved) return;
@@ -1277,11 +1345,11 @@
       ui.form = newForm(s.id, next || saved, { teamA: saved.teamA, teamB: saved.teamB });
       ui.form.gameTo = saved.gameTo;
       ui.modal = { type: 'record' };
-      commit(next ? 'Saved – next match lined up' : 'Saved');
+      commit(next ? t('Saved – next match lined up') : t('Saved'));
     },
     'del-match': () => {
-      if (!confirm('Delete this match? Everyone’s ratings will be recalculated.')) return;
-      db.matches = db.matches.filter((m) => m.id !== ui.form.id); ui.modal = null; ui.form = null; commit('Match deleted');
+      if (!confirm(t('Delete this match? Everyone’s ratings will be recalculated.'))) return;
+      db.matches = db.matches.filter((m) => m.id !== ui.form.id); ui.modal = null; ui.form = null; commit(t('Match deleted'));
     },
     close: () => { ui.modal = null; ui.form = null; render(); },
     'add-exp': (el) => { session(ui.sessionId).expenses.push({ id: Store.uid(), label: el.dataset.v, amount: 0 }); commit(); },
@@ -1296,10 +1364,10 @@
     'copy-remind': () => {
       const s = session(ui.sessionId), booker = member(s.bookerId);
       const amount = PB.sharePerPerson(sessionTotal(s), s.attendees.length);
-      const text = `🏓 Court fee ${ddmm(s.date)}: ${PB.formatVnd(amount)} each` +
-        (booker ? ` – pay ${booker.name}${booker.bank && booker.bank.account ? ` (${(PB.BANKS.find((b) => b[0] === booker.bank.bin) || [, ''])[1]} ${booker.bank.account})` : ''}` : '') +
-        `\nStill to pay: ${unpaidIds(s).map(nameOf).join(', ')}`;
-      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Copied – paste it into your group chat'), () => prompt('Copy this text:', text));
+      const date = ddmm(s.date), each = PB.formatVnd(amount), names = unpaidIds(s).map(nameOf).join(', ');
+      const bank = booker && booker.bank && booker.bank.account ? ` (${(PB.BANKS.find((b) => b[0] === booker.bank.bin) || [, ''])[1]} ${booker.bank.account})` : '';
+      const text = L`🏓 Court fee ${date}: ${each} each` + (booker ? ' – ' + L`pay ${booker.name}` + bank : '') + '\n' + L`Still to pay: ${names}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(t('Copied – paste it into your group chat')), () => prompt(t('Copy this text:'), text));
     },
     player: (el) => { ui.modal = { type: 'player', id: el.dataset.id }; render(); },
     period: (el) => { ui.period = el.dataset.v; render(); },
@@ -1310,115 +1378,118 @@
     'save-member': () => {
       const d = ui.modal.draft; d.name = d.name.trim();
       if (d.avatar === '|') d.avatar = '';
-      if (!d.name) { toast('Enter a name'); return; }
-      if (db.members.some((m) => m.id !== d.id && m.name.toLowerCase() === d.name.toLowerCase())) { toast('Another member already has this name'); return; }
+      if (!d.name) { toast(t('Enter a name')); return; }
+      if (db.members.some((m) => m.id !== d.id && m.name.toLowerCase() === d.name.toLowerCase())) { toast(t('Another member already has this name')); return; }
       const i = db.members.findIndex((m) => m.id === d.id);
       if (i >= 0) db.members[i] = d; else db.members.push(d);
-      ui.modal = null; commit('Saved');
+      ui.modal = null; commit(t('Saved'));
     },
     'del-session': () => {
       const s = session(ui.sessionId), ms = sessionMatches(s.id);
       if (isClosed(s) || !canDeleteSession(s, ms)) return;
-      const what = [s.attendees.length && `${s.attendees.length} ${s.attendees.length === 1 ? 'player' : 'players'}`,
-        ms.length && `${ms.length} ${ms.length === 1 ? 'match' : 'matches'}`, sessionTotal(s) && `costs of ${PB.formatVnd(sessionTotal(s))}`].filter(Boolean);
-      const msg = `Delete the session on ${ddmm(s.date)}${s.venue ? ' at ' + s.venue : ''}?` + (what.length ? `\n\nThis also deletes ${what.join(', ')}.${ms.length ? ' Ratings will be recalculated.' : ''}` : '') + '\n\nThis cannot be undone.';
+      const costs = PB.formatVnd(sessionTotal(s)), date = ddmm(s.date);
+      const what = [s.attendees.length && cnt(s.attendees.length, t('player'), t('players')),
+        ms.length && cnt(ms.length, t('match'), t('matches')), sessionTotal(s) && L`costs of ${costs}`].filter(Boolean).join(', ');
+      const head = s.venue ? L`Delete the session on ${date} at ${s.venue}?` : L`Delete the session on ${date}?`;
+      const also = what ? '\n\n' + L`This also deletes ${what}.` + (ms.length ? ' ' + t('Ratings will be recalculated.') : '') : '';
+      const msg = head + also + '\n\n' + t('This cannot be undone.');
       if (!confirm(msg)) return;
       if (!remote) {
         db.matches = db.matches.filter((m) => m.sessionId !== s.id);
         db.sessions = db.sessions.filter((x) => x.id !== s.id);
-        ui.sessionId = null; commit('Session deleted');
+        ui.sessionId = null; commit(t('Session deleted'));
         return;
       }
-      Store.deleteSession(s.id).then((fresh) => { db = fresh; ui.sessionId = null; toast('Session deleted'); render(); }, (e) => toast(e.message));
+      Store.deleteSession(s.id).then((fresh) => { db = fresh; ui.sessionId = null; toast(t('Session deleted')); render(); }, (e) => toast(e.message));
     },
     'pick-icon': (el) => { const d = ui.modal.draft, p = parseAvatar(d.avatar); d.avatar = `${el.dataset.v}|${p.color == null ? '' : p.color}`; renderModal(); },
     'pick-color': (el) => { const d = ui.modal.draft, p = parseAvatar(d.avatar); d.avatar = `${p.icon}|${el.dataset.v}`; renderModal(); },
     'remove-member': () => {
       const m = member(ui.modal.draft.id);
       if (!m || isMe(m.id) || !isAdmin()) return;
-      if (!confirm(`Remove ${m.name} from the group? Their account loses access now; their matches and payments stay in the history.`)) return;
+      if (!confirm(L`Remove ${m.name} from the group? Their account loses access now; their matches and payments stay in the history.`)) return;
       m.userId = null; m.role = 'member'; m.active = false;
-      ui.modal = null; commit(`${m.name} removed`);
+      ui.modal = null; commit(L`${m.name} removed`);
     },
     'approve-req': (el) => {
       el.disabled = true;
-      Store.approveRequest(el.dataset.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast('Approved – they can open the group now'); render(); },
+      Store.approveRequest(el.dataset.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast(t('Approved – they can open the group now')); render(); },
         (e) => { el.disabled = false; toast(e.message); });
     },
     'decline-req': (el) => {
       const r = (db.joinRequests || []).find((x) => x.id === el.dataset.id);
-      if (!r || !confirm(`Decline the request from ${r.email || 'this account'}?`)) return;
-      Store.declineRequest(r.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast('Request declined'); render(); }, (e) => toast(e.message));
+      if (!r || !confirm(r.email ? L`Decline the request from ${r.email}?` : t('Decline the request from this account?'))) return;
+      Store.declineRequest(r.id).then(() => Store.reload()).then((fresh) => { db = fresh; toast(t('Request declined')); render(); }, (e) => toast(e.message));
     },
     'del-member': () => {
       const m = member(ui.modal.draft.id);
-      if (!m || memberUsed(m.id) || !confirm(`Delete ${m.name} completely? This cannot be undone.`)) return;
+      if (!m || memberUsed(m.id) || !confirm(L`Delete ${m.name} completely? This cannot be undone.`)) return;
       const id = m.id;
       db.members = db.members.filter((m) => m.id !== id);
       db.sessions.forEach((s) => { s.attendees = s.attendees.filter((a) => a.id !== id); });
-      ui.modal = null; commit('Deleted');
+      ui.modal = null; commit(t('Deleted'));
     },
     'copy-invite': () => {
       const link = Store.inviteLink(db);
-      const text = `Join ${db.group.name} on Kitchen King: ${link}`;
-      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Invite link copied – paste it into your group chat'), () => prompt('Copy the invite link:', link));
+      const text = L`Join ${db.group.name} on Kitchen King: ${link}`;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(t('Invite link copied – paste it into your group chat')), () => prompt(t('Copy the invite link:'), link));
     },
     logout: () => { Store.signOut(); },
     retry: () => { boot(); },
     'login-google': () => { Store.signInGoogle().catch((e) => toast(e.message)); },
     'login-email': () => {
       const email = ($('#gate-email').value || '').trim();
-      if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid email address'); return; }
+      if (!/^\S+@\S+\.\S+$/.test(email)) { toast(t('Enter a valid email address')); return; }
       Store.signInEmail(email).then(() => { gate.sent = email; render(); }, (e) => toast(e.message));
     },
     'login-code': () => {
       const code = ($('#gate-code').value || '').replace(/\s/g, '');
-      if (!/^\d{6,10}$/.test(code)) { toast('Enter the code from the email'); return; }
-      Store.verifyCode(gate.sent, code).then(() => boot(), (e) => toast('The code is wrong or has expired: ' + e.message));
+      if (!/^\d{6,10}$/.test(code)) { toast(t('Enter the code from the email')); return; }
+      Store.verifyCode(gate.sent, code).then(() => boot(), (e) => toast(L`The code is wrong or has expired: ${I18N.tr(String(e.message))}`));
     },
     groups: () => {
-      if (!remote) { toast('Groups need the online version (Supabase in config.js)'); return; }
+      if (!remote) { toast(t('Groups need the online version (Supabase in config.js)')); return; }
       ui.modal = { type: 'groups' }; render();
     },
     'new-group': () => { ui.modal = { type: 'new-group' }; render(); $('#ng-group').focus(); },
     'switch-group': (el) => { Store.switchGroup(el.dataset.id); },
     'create-new-group': (el) => {
       const g = $('#ng-group').value.trim(), n = $('#ng-name').value.trim();
-      if (!g || !n) { toast('Enter a group name and your name'); return; }
-      if (myGroups().some((x) => x.name.trim().toLowerCase() === g.toLowerCase()) && !confirm(`You already have a group called “${g}”. Create another one?`)) return;
+      if (!g || !n) { toast(t('Enter a group name and your name')); return; }
+      if (myGroups().some((x) => x.name.trim().toLowerCase() === g.toLowerCase()) && !confirm(L`You already have a group called “${g}”. Create another one?`)) return;
       el.disabled = true;
       Store.createGroup(g, n).catch((e) => { el.disabled = false; toast(e.message); });
     },
     'create-group': () => {
       const g = $('#gate-group').value.trim(), n = $('#gate-name').value.trim();
-      if (!g || !n) { toast('Enter a group name and your name'); return; }
+      if (!g || !n) { toast(t('Enter a group name and your name')); return; }
       Store.createGroup(g, n).catch((e) => toast(e.message));
     },
     claim: (el) => {
-      if (!confirm(`Are you ${el.textContent.trim()}? The admin will be asked to approve.`)) return;
+      if (!confirm(L`Are you ${el.textContent.trim()}? The admin will be asked to approve.`)) return;
       Store.requestJoin(gate.code, el.dataset.id, null).then((r) => { if (r === 'pending') boot(); }, (e) => toast(e.message));
     },
     'claim-new': () => {
       const n = $('#gate-name').value.trim();
-      if (!n) { toast('Enter your name'); return; }
+      if (!n) { toast(t('Enter your name')); return; }
       Store.requestJoin(gate.code, null, n).then((r) => { if (r === 'pending') boot(); }, (e) => toast(e.message));
     },
     'cancel-req': (el) => {
-      if (!confirm('Cancel this join request?')) return;
+      if (!confirm(t('Cancel this join request?'))) return;
       Store.cancelRequest(el.dataset.id).then(() => {
         if (me()) { me().pending = (me().pending || []).filter((r) => r.id !== el.dataset.id); render(); } else boot();
       }, (e) => toast(e.message));
     },
     'upload-local': () => {
       const left = Store.localLeftovers();
-      if (!left || !confirm(`Upload ${left.members.length} players, ${left.sessions.length} sessions and ${left.matches.length} matches to the group?`)) return;
+      if (!left || !confirm(L`Upload ${left.members.length} players, ${left.sessions.length} sessions and ${left.matches.length} matches to the group?`)) return;
       db = Store.mergeLocal(db, left);
       Store.save(db);
       Store.forgetLocal();
-      commit('Uploading data…');
+      commit(t('Uploading data…'));
     },
     'forget-local': () => {
-      if (!confirm('Discard the old data on this device? The group’s data in Supabase is not affected.')) return;
+      if (!confirm(t('Discard the old data on this device? The group’s data in Supabase is not affected.'))) return;
       Store.forgetLocal(); render();
     },
     export: () => {
@@ -1427,9 +1498,10 @@
       a.href = URL.createObjectURL(blob); a.download = `kitchenking-${today()}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
+    lang: (el) => { I18N.setLang(el.dataset.v); render(); },
     reset: () => {
-      if (!confirm('Delete all members, sessions and matches on this device? This cannot be undone unless you have a backup file.')) return;
-      db = Store.empty(); Store.save(db); ui.sessionId = null; commit('Data deleted');
+      if (!confirm(t('Delete all members, sessions and matches on this device? This cannot be undone unless you have a backup file.'))) return;
+      db = Store.empty(); Store.save(db); ui.sessionId = null; commit(t('Data deleted'));
     },
   };
 
@@ -1446,7 +1518,7 @@
     if (e.target.closest('.rchart')) return; // tapping the chart reads values, it does not open the card
     const el = e.target.closest('[data-act], [data-tab]');
     if (el && !el.disabled) {
-      if (SESSION_EDIT.has(el.dataset.act) && ui.sessionId && !openSession()) { toast('This session is closed and cannot be changed'); return; }
+      if (SESSION_EDIT.has(el.dataset.act) && ui.sessionId && !openSession()) { toast(t('This session is closed and cannot be changed')); return; }
       (el.dataset.tab ? act.tab : act[el.dataset.act])(el); return;
     }
     if (e.target.id === 'modal') act.close();
@@ -1489,7 +1561,7 @@
     const val = el.type === 'checkbox' ? el.checked : el.value;
     const s = ui.sessionId && session(ui.sessionId);
     const d = ui.modal && ui.modal.draft;
-    if (/^(s|e)\./.test(f) && isClosed(s)) { toast('This session is closed and cannot be changed'); render(); return; }
+    if (/^(s|e)\./.test(f) && isClosed(s)) { toast(t('This session is closed and cannot be changed')); render(); return; }
     if (f === 's.date' && val) { const old = s.date; s.date = val; moveSessionDate(s, old); commit(); }
     else if (f === 's.venue') { s.venue = val; commit(); }
     else if (f === 's.bookerId') { s.bookerId = val; delete s.paid[val]; commit(); }
@@ -1504,11 +1576,11 @@
       if (k === 'bin') d.bank.bin = val; else if (k === 'account') d.bank.account = val.replace(/\s/g, '');
       else if (k === 'bankName') d.bank.name = val; else if (k === 'admin') d.role = val ? 'admin' : 'member'; else d[k] = val;
     }
-    else if (f === 'group.name') { db.group.name = val.trim() || 'Pickleball Group'; commit(); }
+    else if (f === 'group.name') { db.group.name = val.trim() || t('Pickleball Group'); commit(); }
     else if (f === 'import' && el.files[0]) {
-      el.files[0].text().then((t) => {
-        if (!confirm('Replace all data on this device with the backup file?')) return;
-        try { db = Store.importJson(t); ui.sessionId = null; commit('Data imported'); } catch (err) { toast(err.message); }
+      el.files[0].text().then((txt) => {
+        if (!confirm(t('Replace all data on this device with the backup file?'))) return;
+        try { db = Store.importJson(txt); ui.sessionId = null; commit(t('Data imported')); } catch (err) { toast(err.message); }
       });
     }
   });
@@ -1537,7 +1609,7 @@
       const r = await Store.start({
         onRemote: (fresh) => { db = fresh; softRender(); },
         onError: (e) => {
-          toast('Could not save: ' + e.message);
+          toast(L`Could not save: ${I18N.tr(String(e.message))}`);
           Store.reload().then((fresh) => { db = fresh; render(); }, () => {});
         },
       });
