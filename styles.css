@@ -326,6 +326,7 @@ section > h2.sec { margin: 0 2px 8px; }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .invite { background: #f0f7e2; border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; }
 .gate-foot { text-align: center; color: var(--muted); font-size: 12.5px; margin: 14px 0; }
+.gate-foot a { color: inherit; }
 .hero-gap { height: 10px; }
 
 /* ---------- Session standings ---------- */
