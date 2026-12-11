@@ -3,14 +3,14 @@
 (function (root) {
   'use strict';
 
-  // Elo rules are fixed for every group (not editable), so ratings never change because someone
-  // tweaked a setting. The Settings screen only explains them.
+  // Rating rules are fixed for every group (not editable). A win always earns the same points and a
+  // loss costs the same: the opponents' rating and the score margin do not matter.
+  // The Settings screen only explains them.
   const ELO = Object.freeze({
     start: 1000,      // every player starts here (no skill levels)
-    k: 32,            // K for established players
-    kNew: 40,         // K while a player has fewer than newGames matches
+    k: 32,            // a win is +k/2, a loss -k/2 (16 points)
+    kNew: 40,         // first newGames matches move k/2 = 20 points
     newGames: 10,
-    marginBonus: true, // scale the change by score margin (11-2 ~ x1.5, 11-9 x1)
     hideUntil: 5,      // keep new players out of the ranking until this many matches
   });
   const DEFAULT_SETTINGS = Object.assign({ gameTo: 11 }, ELO);
@@ -19,17 +19,6 @@
 
   function expected(rA, rB) {
     return 1 / (1 + Math.pow(10, (rB - rA) / 400));
-  }
-
-  function avg(list) {
-    return list.reduce((s, x) => s + x, 0) / list.length;
-  }
-
-  // 1 at a 2-point margin, rising linearly to 1.5 at 9+ points. No score -> 1.
-  function marginMultiplier(scoreA, scoreB) {
-    if (!hasScore(scoreA, scoreB)) return 1;
-    const m = Math.abs(scoreA - scoreB);
-    return 1 + Math.min(Math.max(m - 2, 0), 7) / 14;
   }
 
   function hasScore(a, b) {
@@ -43,7 +32,6 @@
     const s = Object.assign({}, ELO, opts && opts.eloOverride);
     const rating = {}, games = {}, wins = {}, history = {}, streak = {};
     const deltas = {}; // matchId -> { memberId: delta }
-    const chance = {}; // matchId -> the winners' chance before the match (0..1)
     members.forEach((m) => {
       rating[m.id] = s.start;
       games[m.id] = 0; wins[m.id] = 0; streak[m.id] = 0;
@@ -52,15 +40,12 @@
     sortMatches(matches).forEach((mt) => {
       const ids = mt.teamA.concat(mt.teamB);
       if (ids.some((id) => !(id in rating)) || !mt.winner) return;
-      const eA = expected(avg(mt.teamA.map((id) => rating[id])), avg(mt.teamB.map((id) => rating[id])));
-      const base = (mt.winner === 'A' ? 1 : 0) - eA; // > 0 means team A gains
-      chance[mt.id] = mt.winner === 'A' ? eA : 1 - eA;
-      const mult = s.marginBonus ? marginMultiplier(mt.scoreA, mt.scoreB) : 1;
+      const base = mt.winner === 'A' ? 0.5 : -0.5; // > 0 means team A gains
       const d = {};
       ids.forEach((id) => {
         const k = games[id] < s.newGames ? s.kNew : s.k;
         const sign = mt.teamA.includes(id) ? 1 : -1;
-        d[id] = sign * k * base * mult;
+        d[id] = sign * k * base;
       });
       ids.forEach((id) => {
         const won = (mt.teamA.includes(id) ? 'A' : 'B') === mt.winner;
@@ -72,7 +57,7 @@
       });
       deltas[mt.id] = d;
     });
-    return { rating, games, wins, streak, history, deltas, chance };
+    return { rating, games, wins, streak, history, deltas };
   }
 
   function sortMatches(matches) {
@@ -310,7 +295,6 @@
     { key: 's5', icon: '☄️', name: 'Unstoppable', desc: 'Win 5 matches in a row', need: 5 },
     { key: 'king', icon: '👑', name: 'Kitchen King', desc: 'Finish first in a session (3+ matches)' },
     { key: 'perfect', icon: '🛡️', name: 'Flawless', desc: 'Win every match in a session (3+ matches)' },
-    { key: 'upset', icon: '🎯', name: 'Giant Slayer', desc: 'Win when Elo gave your team under a 35% chance' },
     { key: 'donut', icon: '🍩', name: 'Donut', desc: 'Win without the other team scoring a point' },
     { key: 'duo', icon: '🤝', name: 'Dynamic Duo', desc: 'Play 10 matches with the same partner', need: 10 },
     { key: 'regular', icon: '📅', name: 'Regular', desc: 'Attend 10 sessions', need: 10 },
@@ -319,7 +303,7 @@
 
   // Badges per member: { [memberId]: { [key]: { count, at, sessionId } } } where at/sessionId tell
   // when it was first earned. progress: { [memberId]: { [key]: number } } for locked badges.
-  // calc: computeRatings() result (for upset chances and rating history).
+  // calc: computeRatings() result (for rating history).
   function badges(members, matches, sessions, calc) {
     const out = {}, progress = {};
     const ids = new Set(members.map((m) => m.id));
@@ -339,7 +323,6 @@
       const all = mt.teamA.concat(mt.teamB);
       const winners = mt.winner === 'A' ? mt.teamA : mt.teamB;
       const loserScore = mt.winner === 'A' ? mt.scoreB : mt.scoreA;
-      const chance = calc && calc.chance ? calc.chance[mt.id] : null;
       all.forEach((id) => {
         const won = winners.includes(id);
         games[id] = (games[id] || 0) + 1;
@@ -349,7 +332,6 @@
         if (streak[id] === 3) give(id, 's3', mt.playedAt, mt.sessionId);
         if (streak[id] === 5) give(id, 's5', mt.playedAt, mt.sessionId);
         best(id, 's3', streak[id]); best(id, 's5', streak[id]);
-        if (won && chance != null && chance < 0.35) give(id, 'upset', mt.playedAt, mt.sessionId);
         if (won && hasScore(mt.scoreA, mt.scoreB) && loserScore === 0) give(id, 'donut', mt.playedAt, mt.sessionId);
       });
       [mt.teamA, mt.teamB].forEach((team) => {
@@ -435,7 +417,7 @@
 
   const api = {
     ELO, DEFAULT_SETTINGS, BANKS, BADGES, badges,
-    expected, marginMultiplier, computeRatings, sortMatches,
+    expected, computeRatings, sortMatches,
     winnerFromScore, checkScore, hasScore,
     queueOrder, balanceTeams, suggestNext,
     memberStats, headToHead, recordStats, periodRange, ratingChange, highlights, sessionStandings,

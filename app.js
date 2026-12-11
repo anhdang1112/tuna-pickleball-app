@@ -886,28 +886,23 @@
   // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
   // same functions the ratings use, so the numbers here always match the app.
   function viewEloRules() {
-    const E = PB.ELO;
-    const gain = (rWin, rLose, a, b) => Math.round(E.k * (1 - PB.expected(rWin, rLose)) * PB.marginMultiplier(a, b));
-    const ex = [
-      ['Evenly matched (1000 vs 1000), won 11–9', gain(1000, 1000, 11, 9)],
-      ['Evenly matched, big win 11–2', gain(1000, 1000, 11, 2)],
-      ['950 team beats 1050 team (upset), 11–9', gain(950, 1050, 11, 9)],
-      ['1050 team beats 950 team (favourite), 11–9', gain(1050, 950, 11, 9)],
-    ];
-    return `<div class="card elo"><h3>How Elo works <span class="tag mini">Fixed</span></h3>
-      <p class="muted small">The formula is fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.</p>
+    const E = PB.ELO, win = E.k / 2, winNew = E.kNew / 2;
+    return `<div class="card elo"><h3>How the rating works <span class="tag mini">Fixed</span></h3>
+      <p class="muted small">The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.</p>
       <ol class="rules">
         <li><b>Starting rating</b>: everyone starts at <b>${E.start}</b>.</li>
-        <li><b>Team strength</b> = the average rating of both players (in singles, the player’s own rating).</li>
-        <li><b>Win chance</b> = 1 / (1 + 10<sup>(opponent − own) / 400</sup>). A 100-point gap ≈ 64% for the stronger team.</li>
-        <li><b>Rating change</b> = K × (result − win chance) × margin factor. Win = 1, loss = 0. With the same K, the losers drop exactly what the winners gain.</li>
-        <li><b>K = ${E.k}</b>; each player’s first ${E.newGames} matches use <b>K = ${E.kNew}</b> so new players settle quickly.</li>
-        <li><b>Margin factor</b>: a 2-point win is ×1, each extra point adds 1/14, up to ×1.5 (9+ points, e.g. 11–2). No score entered = ×1.</li>
+        <li><b>Win: +${win}</b> · <b>Loss: −${win}</b> for every player on the team.</li>
+        <li>Each player’s first <b>${E.newGames} matches</b> count <b>±${winNew}</b> so new players find their level faster.</li>
+        <li>The opponents’ rating and the score margin do not matter: 11–9 and 11–0 are worth the same.</li>
         <li>Players appear on the leaderboard after <b>${E.hideUntil} matches</b>.</li>
       </ol>
       <h4>Examples (players past their first ${E.newGames} matches)</h4>
-      <div class="ex">${ex.map(([t, v]) => `<div><span>${t}</span><b class="up">+${v}</b></div>`).join('')}</div>
-      <p class="muted small">The losing team drops the same amount. Players still in their first ${E.newGames} matches move more (×${E.kNew}/${E.k}).</p></div>`;
+      <div class="ex">
+        <div><span>Win 11–9</span><b class="up">+${win}</b></div>
+        <div><span>Win 11–0 against the top-rated team</span><b class="up">+${win}</b></div>
+        <div><span>Lose 9–11</span><b class="down">−${win}</b></div>
+      </div>
+      <p class="muted small">So a rating is ${E.start} + ${win} × (wins − losses), plus a little extra movement in each player’s first ${E.newGames} matches.</p></div>`;
   }
 
   function viewAccount() {

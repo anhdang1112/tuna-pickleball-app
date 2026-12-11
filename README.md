@@ -33,13 +33,13 @@ node --test tests/logic.test.js tests/sync.test.js
 
 ## Cách tính
 
-- Elo (cố định trong `PB.ELO`, không chỉnh trong app; Cài đặt chỉ hiện cách tính): mọi người bắt đầu 1000 (`PB.ELO.start`). Rating đội = trung bình 2 người.
-  K = 32, 10 trận đầu K = 40. Thắng đậm được nhân thêm tới ×1.5 (11–2), sát nút ×1 (11–9), không nhập tỉ số ×1.
-  Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
+- Rating (cố định trong `PB.ELO`, không chỉnh trong app; Settings chỉ hiện cách tính): mọi người bắt đầu 1000.
+  Thắng +16, thua −16 cho mỗi người trong đội; 10 trận đầu của mỗi người là ±20. Không tính đối thủ mạnh/yếu,
+  không tính cách biệt tỉ số. Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
 - Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 5 trận.
-- Huy hiệu (13 loại, `PB.BADGES`) tính lại từ lịch sử trận: First Serve, Warmed Up / Grinder / Centurion (10/50/100 trận),
+- Huy hiệu (12 loại, `PB.BADGES`) tính lại từ lịch sử trận: First Serve, Warmed Up / Grinder / Centurion (10/50/100 trận),
   On Fire / Unstoppable (thắng 3/5 trận liền), Kitchen King (nhất buổi, ≥3 trận), Flawless (thắng hết buổi),
-  Giant Slayer (thắng khi cơ hội <35%), Donut (11–0), Dynamic Duo, Regular (10 buổi), Elite (rating ≥1200).
+  Donut (11–0), Dynamic Duo, Regular (10 buổi), Elite (rating ≥1200).
 - Giao diện bằng tiếng Anh; tiền hiển thị dạng `620,000₫`.
 - Chốt buổi: khi đã có trận, có chi phí và mọi người đã trả, admin hoặc người book sân bấm **Chốt buổi**.
   Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.

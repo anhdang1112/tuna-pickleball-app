@@ -12,28 +12,31 @@ test('expected score matches the worked example (avg 1050 vs 950 ~ 64%)', () => 
 test('doubles: both teammates move the same amount, zero-sum when K is equal', () => {
   const members = [mem('a'), mem('b'), mem('c'), mem('d')];
   const m = { id: 'm1', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '2026-12-01T10:00' };
-  const r = PB.computeRatings(members, [m], { eloOverride: { marginBonus: false } });
+  const r = PB.computeRatings(members, [m]);
   assert.equal(r.deltas.m1.a, r.deltas.m1.b);
   assert.equal(r.deltas.m1.a, -r.deltas.m1.c);
   assert.equal(r.deltas.m1.a, 20); // equal teams, new players: K 40 x 0.5
 });
 
-test('favourite winning gains less than an upset (K=32 example from the notes)', () => {
+test('every win is +16 and every loss -16, whatever the ratings or the score', () => {
   const members = [mem('a'), mem('b'), mem('c'), mem('d')];
-  // Everyone starts at 1000; a first win makes a & b the favourites for the second match.
-  const s = { eloOverride: { newGames: 0, marginBonus: false } };
-  const first = { id: 'w', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '1' };
-  const fav = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '2' }], s);
-  const upset = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'B', playedAt: '2' }], s);
-  assert.equal(fav.deltas.w.a, 16);
-  assert.ok(fav.deltas.x.a > 0 && fav.deltas.x.a < Math.abs(upset.deltas.x.a));
-  assert.ok(Math.abs(fav.deltas.x.a - upset.deltas.x.a - 32) < 0.0001);
+  const s = { eloOverride: { newGames: 0 } };
+  const first = { id: 'w', teamA: ['a', 'b'], teamB: ['c', 'd'], scoreA: 11, scoreB: 0, winner: 'A', playedAt: '1' };
+  const again = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], scoreA: 11, scoreB: 9, winner: 'A', playedAt: '2' }], s);
+  const upset = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], scoreA: 2, scoreB: 11, winner: 'B', playedAt: '2' }], s);
+  assert.equal(again.deltas.w.a, 16);           // 11-0 is not worth more
+  assert.equal(again.deltas.x.a, 16);           // favourite gains the same
+  assert.equal(upset.deltas.x.c, 16);           // underdog gains the same
+  assert.equal(upset.deltas.x.a, -16);
+  assert.deepEqual(again.rating, { a: 1032, b: 1032, c: 968, d: 968 });
 });
 
-test('margin multiplier: 11-9 x1, 11-2 x1.5, no score x1', () => {
-  assert.equal(PB.marginMultiplier(11, 9), 1);
-  assert.equal(PB.marginMultiplier(11, 2), 1.5);
-  assert.equal(PB.marginMultiplier(0, 0), 1);
+test('first 10 matches move 20 points, then 16', () => {
+  const members = [mem('a'), mem('b')];
+  const ms = Array.from({ length: 12 }, (_, i) => ({ id: 'm' + i, teamA: ['a'], teamB: ['b'], winner: 'A', playedAt: String(100 + i) }));
+  const r = PB.computeRatings(members, ms);
+  assert.equal(r.rating.a, 1000 + 10 * 20 + 2 * 16);
+  assert.equal(r.rating.b, 1000 - 10 * 20 - 2 * 16);
 });
 
 test('replaying ignores matches with removed members and stays order-independent of input', () => {
@@ -171,7 +174,7 @@ test('session standings: win rate, then wins, then point difference; ties share 
 
 test('Elo constants are fixed and frozen', () => {
   assert.ok(Object.isFrozen(PB.ELO));
-  assert.deepEqual({ ...PB.ELO }, { start: 1000, k: 32, kNew: 40, newGames: 10, marginBonus: true, hideUntil: 5 });
+  assert.deepEqual({ ...PB.ELO }, { start: 1000, k: 32, kNew: 40, newGames: 10, hideUntil: 5 });
 });
 
 test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
@@ -189,7 +192,8 @@ test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
   assert.ok(earned.a.perfect, 'a won every game');
   assert.ok(!earned.b.king);
   assert.equal(progress.a.g10, 3);
-  assert.equal(PB.BADGES.length, 13);
+  assert.equal(PB.BADGES.length, 12);
+  assert.ok(!PB.BADGES.some((b) => b.key === 'upset'));
 });
 
 test('money is shown in English number format with the dong sign', () => {

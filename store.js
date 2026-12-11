@@ -179,8 +179,12 @@
     localStorage.setItem(GROUP_KEY, g);
     location.replace(location.pathname);
   }
+  // Invite links always point at the public site, even when the app is opened from localhost.
   function inviteLink(db) {
-    return location.origin + location.pathname + '?join=' + encodeURIComponent(db.group.inviteCode || '');
+    const pub = (root.PB_CONFIG && root.PB_CONFIG.publicUrl) || '';
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    const base = pub && local ? pub.replace(/\/+$/, '') + '/' : location.origin + location.pathname;
+    return base + '?join=' + encodeURIComponent(db.group.inviteCode || '');
   }
 
   // Copy this browser's local data into the online group with fresh ids. A local member with the
