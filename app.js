@@ -1011,13 +1011,13 @@
       ? L`${who} has no matches or sessions yet, so they can be deleted completely (their account also loses access to this group).`
       : L`${who} has no matches or sessions yet, so they can be deleted completely.`;
     return `<h2>${member(m.id) ? t('Edit member') : t('Add member')}</h2>
-      ${viewAvatarPicker(m)}
       <label>${t('Name')}<input data-f="d.name" value="${esc(m.name)}" placeholder="${t('e.g. Tuna')}"></label>
       <fieldset><legend>${t('Bank account for payments (used when this player books the court)')}</legend>
         <label>${t('Bank')}<select data-f="d.bin"><option value="">– ${t('none')} –</option>${banks}</select></label>
         <label>${t('Account number')}<input data-f="d.account" inputmode="numeric" value="${esc(m.bank.account)}"></label>
         <label>${t('Account holder')}<input data-f="d.bankName" value="${esc(m.bank.name)}" placeholder="NGUYEN VAN A"></label>
       </fieldset>
+      ${viewAvatarPicker(m)}
       ${member(m.id) && isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.active" ${m.active !== false ? 'checked' : ''}> ${t('Active')}</label>` : ''}
       ${isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.guest" ${m.guest ? 'checked' : ''}> ${t('Guest (plays and pays, but is not on the leaderboard, highlights or badges)')}</label>` : ''}
       ${remote && isAdmin() && m.userId && !isMe(m.id) ? `<label class="row"><input type="checkbox" data-f="d.admin" ${m.role === 'admin' ? 'checked' : ''}> ${t('Admin (edit costs, delete matches, manage members)')}</label>` : ''}
