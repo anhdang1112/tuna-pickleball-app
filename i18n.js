@@ -358,7 +358,8 @@
     'Colour': 'Màu',
     'Colour {0}': 'Màu {0}',
     'Edit member': 'Sửa thành viên',
-    'Bank account for payments (used when this player books the court)': 'Tài khoản nhận tiền (dùng khi người này đặt sân)',
+    'Bank account for payments': 'Tài khoản nhận tiền',
+    'Used when this player books the court.': 'Dùng khi người này đặt sân.',
     'Bank': 'Ngân hàng',
     'Account number': 'Số tài khoản',
     'Account holder': 'Chủ tài khoản',
@@ -425,7 +426,6 @@
     'Could not save: {0}': 'Không lưu được: {0}',
     // How the rating works
     'How the rating works': 'Cách tính điểm',
-    'Fixed': 'Cố định',
     'The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.':
       'Luật tính điểm cố định cho cả nhóm, không đổi được. Điểm luôn được tính lại lần lượt từ trận đầu tiên, nên sửa hay xoá trận cũ vẫn cho kết quả đúng.',
     '<b>Starting rating</b>: everyone starts at <b>{0}</b>.': '<b>Điểm khởi đầu</b>: ai cũng bắt đầu từ <b>{0}</b>.',

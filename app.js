@@ -972,8 +972,8 @@
     const icons = AV_SETS.map(([group, keys], i) => `<small class="muted ap-grp">${t(group)}</small><div class="ap-icons">${i ? '' : btn('')}${keys.map(btn).join('')}</div>`).join('');
     const colors = AV.map(([b, f], i) => `<button class="ap-col ${pick.color === i ? 'on' : ''}" data-act="pick-color" data-v="${i}" style="background:${b};color:${f}" aria-label="${L`Colour ${i + 1}`}">●</button>`).join('');
     return `<div class="ap"><span class="av xl ${pick.icon ? 'emo' : ''}" style="background:${bg};color:${fg}">${esc(pick.icon || initial)}</span>
-      <div class="grow"><small class="muted">${t('Your icon')}</small>${icons}
-      <small class="muted">${t('Colour')}</small><div class="ap-cols">${colors}</div></div></div>`;
+      <div class="grow"><div class="ap-lbl">${t('Your icon')}</div>${icons}
+      <div class="ap-lbl">${t('Colour')}</div><div class="ap-cols">${colors}</div></div></div>`;
   }
 
   // Played a match, played in a session or booked one: deleting would change past results or costs.
@@ -1010,9 +1010,11 @@
     const deleteNote = saved && saved.userId
       ? L`${who} has no matches or sessions yet, so they can be deleted completely (their account also loses access to this group).`
       : L`${who} has no matches or sessions yet, so they can be deleted completely.`;
-    return `<h2>${member(m.id) ? t('Edit member') : t('Add member')}</h2>
+    return `<div class="form-head"><button class="link" data-act="close">‹ ${t('Back')}</button></div>
+      <h2>${member(m.id) ? t('Edit member') : t('Add member')}</h2>
       <label>${t('Name')}<input data-f="d.name" value="${esc(m.name)}" placeholder="${t('e.g. Tuna')}"></label>
-      <fieldset><legend>${t('Bank account for payments (used when this player books the court)')}</legend>
+      <fieldset><legend>${t('Bank account for payments')}</legend>
+        <p class="muted small fs-note">${t('Used when this player books the court.')}</p>
         <label>${t('Bank')}<select data-f="d.bin"><option value="">– ${t('none')} –</option>${banks}</select></label>
         <label>${t('Account number')}<input data-f="d.account" inputmode="numeric" value="${esc(m.bank.account)}"></label>
         <label>${t('Account holder')}<input data-f="d.bankName" value="${esc(m.bank.name)}" placeholder="NGUYEN VAN A"></label>
@@ -1084,7 +1086,7 @@
   // same functions the ratings use, so the numbers here always match the app.
   function viewEloRules() {
     const E = PB.ELO, win = E.k / 2, winNew = E.kNew / 2;
-    return `<details class="card elo" id="elo" ${ui.eloOpen ? 'open' : ''}><summary><span class="set-ic">📖</span><span class="grow">${t('How the rating works')}</span><span class="tag mini">${t('Fixed')}</span><span class="chev">›</span></summary>
+    return `<details class="card elo" id="elo" ${ui.eloOpen ? 'open' : ''}><summary><span class="set-ic">📖</span><span class="grow">${t('How the rating works')}</span><span class="chev">›</span></summary>
       <p class="muted small">${t('The rules are fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.')}</p>
       <ol class="rules">
         <li>${L`<b>Starting rating</b>: everyone starts at <b>${E.start}</b>.`}</li>

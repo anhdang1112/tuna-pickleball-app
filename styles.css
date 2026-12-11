@@ -55,14 +55,14 @@ button:disabled { opacity: .55; cursor: default; }
 .tag { border: 0; background: #eef2ef; border-radius: 999px; padding: 5px 10px; font-size: 13px; }
 .tag.ok { background: #e1f4e8; color: var(--ok); }
 
-label { display: block; font-size: 13px; color: var(--muted); margin: 6px 0; }
-label.row { color: var(--ink); font-size: 15px; }
-input, select { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+label { display: block; font-size: 13px; font-weight: 700; color: var(--brand); margin: 8px 0; }
+label.row { color: var(--ink); font-size: 15px; font-weight: 400; }
+input, select { display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
 input[type=checkbox] { width: 22px; height: 22px; margin: 0; display: inline-block; }
 .amt { width: 130px; flex: none; margin: 0; }
 .row input { margin-top: 0; }
 fieldset { border: 1px solid var(--line); border-radius: var(--r); margin: 10px 0; padding: 4px 12px 8px; }
-legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+legend { font-size: 14px; font-weight: 800; color: var(--ink); padding: 0 4px; }
 
 .segs { display: flex; gap: 6px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
 .segs.small .seg { padding: 6px 10px; font-size: 14px; }
@@ -497,3 +497,8 @@ details.elo > :last-child { margin-bottom: 16px; }
 .grp-rename label { flex: 1; }
 .install-steps { padding-left: 20px; line-height: 1.6; }
 .ios-share { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; font-size: 13px; }
+.fs-note { margin: 0 0 4px; }
+.ap-lbl { font-size: 13px; font-weight: 700; color: var(--brand); margin-top: 2px; }
+.ap-grp { color: var(--muted); font-weight: 700; }
+.form-head { position: sticky; top: -16px; margin: -16px -14px 4px; padding: 10px 14px 6px; background: var(--bg); z-index: 2; }
+.form-head .link { font-size: 15px; }
