@@ -473,8 +473,6 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .lang-opt.on { font-weight: 700; }
 .lang-opt .tick { color: var(--brand); }
 .ap-grp { display: block; margin-top: 2px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
-.top-right { display: flex; align-items: center; gap: 8px; }
-.install-btn { border: 0; background: var(--brand); color: #fff; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .set-me { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; cursor: pointer; }
 .set-me b { display: block; font-size: 17px; }
 .set-me small { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }

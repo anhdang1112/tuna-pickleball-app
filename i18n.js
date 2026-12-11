@@ -343,7 +343,6 @@
     'Edit': 'Sửa',
     'Cool': 'Ngầu',
     'Install app': 'Cài app về máy',
-    'Install': 'Cài app',
     'Install Kitchen King': 'Cài Kitchen King',
     'Rename group': 'Đổi tên nhóm',
     'This group': 'Nhóm này',

@@ -65,7 +65,7 @@ node --test tests/logic.test.js tests/sync.test.js
   bục top 3, mục nổi bật hay huy hiệu. Bỏ tick là thành người chơi chính thức (giữ nguyên lịch sử).
 - Cài đặt: thẻ hồ sơ (chạm để sửa icon/ngân hàng), một danh sách nút (Cài app, Link mời, Nhóm, Sao lưu, Đăng xuất),
   "Cách tính điểm" thu gọn (`<details>`). Đổi tên nhóm: chạm vào tên nhóm ở đầu trang (admin).
-- Cài app: nút "Cài app" ở thanh trên khi mở bằng trình duyệt. Chrome/Edge/Android dùng `beforeinstallprompt`;
+- Cài app: dòng "Cài app về máy" trong Cài đặt khi mở bằng trình duyệt. Chrome/Edge/Android dùng `beforeinstallprompt`;
   iPhone/iPad hiện hướng dẫn Chia sẻ > Thêm vào MH chính. Đã cài (chạy standalone) thì nút ẩn.
 - Ngôn ngữ: ô chọn có cờ ở góc trên bên phải (Tiếng Việt | English), lưu ở localStorage `kk-lang`; chữ nằm trong `i18n.js`.
   Chữ mới trong app.js phải bọc `t('...')` hoặc ``L`...` `` và thêm bản dịch vào `VI` (test `tests/i18n.test.js` kiểm tra).

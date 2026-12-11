@@ -119,7 +119,6 @@
     document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
     $('#lang-dd').innerHTML = langDropdown();
-    $('#install-slot').innerHTML = installBtn();
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
@@ -1064,10 +1063,7 @@
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const canInstall = () => !standalone() && (!!installEvt || isIOS());
-  const installBtn = () => canInstall() ? `<button class="install-btn" data-act="install">📲 ${t('Install')}</button>` : '';
   function refreshInstall() {
-    const slot = $('#install-slot');
-    if (slot) slot.innerHTML = installBtn();
     if (db && !gate && ui.tab === 'settings') $('#view').innerHTML = viewSettings();
   }
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; refreshInstall(); });
