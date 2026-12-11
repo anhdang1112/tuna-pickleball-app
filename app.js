@@ -28,6 +28,9 @@
 
   /* ---------- helpers ---------- */
   const member = (id) => db.members.find((m) => m.id === id);
+  // Guests play, pay and move other players' ratings, but are kept off rankings, highlights and badges.
+  const isGuest = (id) => !!(member(id) || {}).guest;
+  const guestTag = () => ` <span class="tag mini guest">${t('Guest')}</span>`;
   const nameOf = (id) => (member(id) || { name: '?' }).name;
   const session = (id) => db.sessions.find((s) => s.id === id);
   const sessionMatches = (sid) => db.matches.filter((m) => m.sessionId === sid);
@@ -176,7 +179,7 @@
   // Badges first earned in this session: [{ id, badge }]
   function newBadges(s) {
     const out = [];
-    db.members.forEach((m) => PB.BADGES.forEach((b) => {
+    db.members.filter((m) => !m.guest).forEach((m) => PB.BADGES.forEach((b) => {
       const e = bdg.earned[m.id][b.key];
       if (e && e.sessionId === s.id) out.push({ id: m.id, badge: b });
     }));
@@ -290,11 +293,11 @@
     const rows = list.map((m) => {
       if (isClosed(s) && !present.has(m.id)) return '';
       return `<button class="card item check ${present.has(m.id) ? 'on' : ''}" data-act="toggle-att" data-id="${m.id}" ${isClosed(s) ? 'disabled' : ''}>
-        <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}</span></button>`;
+        <span class="box">${present.has(m.id) ? '✓' : ''}</span>${avatar(m.id)} <span class="grow">${esc(m.name)}${m.guest ? guestTag() : ''}</span></button>`;
     }).join('');
     const add = isClosed(s) ? '' : canAddMember()
       ? `<div class="row ns-add"><input id="pt-new" class="grow" placeholder="${t('Someone new? Type their name')}" maxlength="40" enterkeyhint="done">
-          <button class="btn" data-act="pt-add">+ ${t('Add')}</button></div>`
+          <button class="btn" data-act="pt-add">+ ${t('Add')}</button><button class="btn" data-act="pt-add" data-guest="1" title="${t('Guest: plays and pays, not on the leaderboard')}">+ ${t('Guest')}</button></div>`
       : `<p class="muted small">${t('Someone new? Ask an admin to add them on the Members tab.')}</p>`;
     return `${isClosed(s) ? '' : `<p class="muted">${L`${s.attendees.length} playing. Tap a name to add or remove someone.`}</p>`}${add}${rows || `<p class="muted">${t('No members yet.')}</p>`}`;
   }
@@ -525,6 +528,7 @@
     const change = (id) => PB.ratingChange(calc.history[id], startOf(id), range);
     const ranked = [], fresh = [];
     db.members.forEach((m) => {
+      if (m.guest) return;
       if (calc.games[m.id] < PB.ELO.hideUntil) { if (m.active !== false) fresh.push(m); return; }
       if (range.from && !rec[m.id].games) return;
       ranked.push(m);
@@ -559,7 +563,7 @@
     const range = PB.periodRange(ui.period);
     const inP = (iso) => !range.from || (iso >= range.from && iso < range.to);
     const sessions = db.sessions.filter((s) => inP(s.date));
-    const hl = PB.highlights(db.members, db.matches, range);
+    const hl = PB.highlights(db.members.filter((m) => !m.guest), db.matches, range);
     const R = rankData(range);
     const players = db.members.filter((m) => R.rec[m.id].games).length;
     const money = sessions.reduce((t, s) => t + sessionTotal(s), 0);
@@ -658,14 +662,14 @@
     const partner = st.bestPartner ? `<b>${esc(nameOf(st.bestPartner.id))}</b> (${L`won ${st.bestPartner.wins} of ${st.bestPartner.games}`})` : noneYet;
     const nemesis = st.nemesis ? `<b>${esc(nameOf(st.nemesis.id))}</b> (${L`lost ${st.nemesis.losses} of ${st.nemesis.games}`})` : noneYet;
     return `
-      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}</h2><small class="muted">${L`${rating} rating · ${games}`}</small></div></div>
+      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}${m.guest ? guestTag() : ''}</h2><small class="muted">${L`${rating} rating · ${games}`}</small></div></div>
       ${ratingChart(h, startOf(id))}
       <div class="stats">
         ${box(t('Rating'), Math.round(calc.rating[id]))}${box(t('Matches'), all.games)}${box(t('W–L'), `${all.wins}–${all.losses}`)}
         ${box(t('Win %'), all.games ? pct(all.winRate) : '–')}${box(t('Points for–against'), `${all.pointsFor}–${all.pointsAgainst}`)}${box(t('Point diff'), sign(all.pointDiff))}
         ${box(t('Current streak'), streakText(all.streak))}${box(t('Best win streak'), all.bestStreak)}${box(t('Sessions'), all.sessions)}
       </div>
-      ${badgeGrid(id)}
+      ${m.guest ? `<p class="muted small">${t('Guests are not ranked and do not earn badges. Untick Guest on the Members tab to make them a regular player.')}</p>` : badgeGrid(id)}
       <p>🤝 ${L`Best partner: ${partner}`}</p>
       <p>😈 ${L`Nemesis: ${nemesis}`}</p>
       <label>${t('Head-to-head vs')}<select data-f="vs"><option value="">– ${t('choose')} –</option>${others}</select></label>
@@ -900,7 +904,7 @@
 
   /* ---------- Members ---------- */
   function viewMembers() {
-    const list = db.members.slice().sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, 'vi'));
+    const list = db.members.slice().sort((a, b) => (a.active === false) - (b.active === false) || !!a.guest - !!b.guest || a.name.localeCompare(b.name, 'vi'));
     const linked = db.members.filter((m) => m.userId).length;
     const youTag = ` <span class="tag mini">${t('you')}</span>`, adminTag = ` <span class="tag mini ok">${t('Admin')}</span>`;
     const rows = list.map((m) => {
@@ -908,9 +912,9 @@
       return `
       <button class="mem ${m.active === false ? 'dim' : ''}" data-act="edit-member" data-id="${m.id}">
         ${avatar(m.id)}
-        <span class="grow"><b>${esc(m.name)}</b>${isMe(m.id) ? youTag : ''}${remote && m.role === 'admin' ? adminTag : ''}${remote && m.userId ? ` <span class="linked" title="${t('Signed in')}">${ICON.link}</span>` : ''}
+        <span class="grow"><b>${esc(m.name)}</b>${m.guest ? guestTag() : ''}${isMe(m.id) ? youTag : ''}${remote && m.role === 'admin' ? adminTag : ''}${remote && m.userId ? ` <span class="linked" title="${t('Signed in')}">${ICON.link}</span>` : ''}
           <small>${L`${rating} rating · ${games}`}${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ` · ${t('inactive')}` : ''}</small>
-          ${Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(t(b.name))}">${b.icon}</span>`).join('')}</span>` : ''}</span>
+          ${!m.guest && Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(t(b.name))}">${b.icon}</span>`).join('')}</span>` : ''}</span>
         <span class="chev">›</span>
       </button>`;
     }).join('');
@@ -981,6 +985,7 @@
         <label>${t('Account holder')}<input data-f="d.bankName" value="${esc(m.bank.name)}" placeholder="NGUYEN VAN A"></label>
       </fieldset>
       ${member(m.id) && isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.active" ${m.active !== false ? 'checked' : ''}> ${t('Active')}</label>` : ''}
+      ${isAdmin() ? `<label class="row"><input type="checkbox" data-f="d.guest" ${m.guest ? 'checked' : ''}> ${t('Guest (plays and pays, but is not on the leaderboard, highlights or badges)')}</label>` : ''}
       ${remote && isAdmin() && m.userId && !isMe(m.id) ? `<label class="row"><input type="checkbox" data-f="d.admin" ${m.role === 'admin' ? 'checked' : ''}> ${t('Admin (edit costs, delete matches, manage members)')}</label>` : ''}
       ${admin && (used ? saved.userId || saved.active !== false : true) ? `<div class="danger-zone">
         ${used
@@ -1083,7 +1088,7 @@
 
   // Adding members writes to the members table, which only admins may do online.
   const canAddMember = () => !remote || isAdmin();
-  const blankMember = (name) => ({ id: Store.uid(), name, level: 'mid', bank: { bin: '', account: '', name: '' }, active: true, role: 'member', userId: null, avatar: '' });
+  const blankMember = (name, guest) => ({ id: Store.uid(), name, level: 'mid', bank: { bin: '', account: '', name: '' }, active: true, role: 'member', userId: null, avatar: '', guest: !!guest });
   function nameTaken(name, extra) {
     const n = name.trim().toLowerCase();
     return db.members.some((m) => m.name.trim().toLowerCase() === n) || (extra || []).some((m) => m.name.trim().toLowerCase() === n);
@@ -1108,12 +1113,12 @@
     const d = ui.modal.draft, picked = new Set(d.players), last = lastSession();
     const people = db.members.filter((m) => m.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
     const chip = (m, av) => `<button class="ns-p ${picked.has(m.id) ? 'on' : ''}" data-act="ns-player" data-id="${m.id}">
-      ${av}<span>${esc(m.name)}</span>${picked.has(m.id) ? `<i>${d.players.indexOf(m.id) + 1}</i>` : ''}</button>`;
-    const chips = people.map((m) => chip(m, avatar(m.id, 'sm'))).join('')
+      ${av}<span>${esc(m.name)}${m.guest ? guestTag() : ''}</span>${picked.has(m.id) ? `<i>${d.players.indexOf(m.id) + 1}</i>` : ''}</button>`;
+    const chips = people.slice().sort((a, b) => !!a.guest - !!b.guest).map((m) => chip(m, avatar(m.id, 'sm'))).join('')
       + (d.newPeople || []).map((m) => chip(m, `<span class="av sm new">${esc((m.name[0] || '?').toUpperCase())}</span>`)).join('');
     const add = canAddMember()
       ? `<div class="row ns-add"><input id="ns-new" class="grow" value="${esc(d.newName || '')}" placeholder="${t('New player’s name')}" maxlength="40" enterkeyhint="done">
-          <button class="btn" data-act="ns-add">+ ${t('Add')}</button></div>`
+          <button class="btn" data-act="ns-add">+ ${t('Add')}</button><button class="btn" data-act="ns-add" data-guest="1" title="${t('Guest: plays and pays, not on the leaderboard')}">+ ${t('Guest')}</button></div>`
       : `<p class="muted small">${t('Someone new? Ask an admin to add them on the Members tab.')}</p>`;
     const opts = db.members.filter((m) => m.active !== false || m.id === d.bookerId)
       .map((m) => `<option value="${m.id}" ${m.id === d.bookerId ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
@@ -1233,22 +1238,22 @@
       if (last) d.players = last.attendees.map((a) => a.id).filter((id) => { const m = member(id); return m && m.active !== false; });
       renderModal();
     },
-    'ns-add': () => {
-      const d = readNewSession(), name = (d.newName || '').trim();
+    'ns-add': (el) => {
+      const d = readNewSession(), name = (d.newName || '').trim(), guest = !!(el && el.dataset && el.dataset.guest);
       if (!name) { toast(t('Type the new player’s name')); return; }
       d.newPeople = d.newPeople || [];
       if (nameTaken(name, d.newPeople)) { toast(t('This name is already in the group – pick it from the list')); return; }
-      const m = blankMember(name);
+      const m = blankMember(name, guest);
       d.newPeople.push(m); d.players.push(m.id); d.newName = '';
-      renderModal(); const el = $('#ns-new'); if (el) el.focus();
+      renderModal(); const box = $('#ns-new'); if (box) box.focus();
     },
-    'pt-add': () => {
-      const s = session(ui.sessionId), el = $('#pt-new'), name = (el && el.value || '').trim();
+    'pt-add': (btn) => {
+      const s = session(ui.sessionId), el = $('#pt-new'), name = (el && el.value || '').trim(), guest = !!(btn && btn.dataset && btn.dataset.guest);
       if (!name) { toast(t('Type the new player’s name')); return; }
       if (nameTaken(name)) { toast(t('This name is already in the group – tap it in the list')); return; }
-      const m = blankMember(name);
+      const m = blankMember(name, guest);
       db.members.push(m); s.attendees.push({ id: m.id, at: `${s.date}T${nowTime()}` });
-      commit(L`${name} added`); const box = $('#pt-new'); if (box) box.focus();
+      commit(guest ? L`${name} added as a guest` : L`${name} added`); const box = $('#pt-new'); if (box) box.focus();
     },
     'ns-clear': () => { readNewSession().players = []; renderModal(); },
     'create-session': () => {

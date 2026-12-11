@@ -113,3 +113,6 @@ grant execute on function delete_session(uuid) to authenticated;
 
 -- ---------- Avatars: each player picks an icon and colour ("icon|colour index") ----------
 alter table members add column if not exists avatar text;
+
+-- ---------- Guests: one-off visitors play and pay but stay off the leaderboard ----------
+alter table members add column if not exists guest boolean not null default false;

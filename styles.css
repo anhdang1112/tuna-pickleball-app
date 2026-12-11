@@ -459,3 +459,4 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .ns-add { margin: 12px 0 6px; gap: 8px; }
 .ns-add input { margin: 0; }
 .av.sm.new { background: var(--accent); color: var(--brand); }
+.tag.guest { background: #fff1d6; color: #8a5a00; }

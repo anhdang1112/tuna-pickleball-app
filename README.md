@@ -56,6 +56,11 @@ node --test tests/logic.test.js tests/sync.test.js
   "Same as last session"). Không còn bước check-in; sửa danh sách ở tab Players của buổi.
   Người mới (khách giao lưu): gõ tên ở ô "New player" trong form hoặc "Someone new?" ở tab Players → thành member mới
   và vào buổi luôn (admin; online chỉ admin được thêm member).
+- Khách (guest): nút **+ Guest** khi thêm người mới trong buổi, hoặc tick Guest trong form thành viên (`members.guest`).
+  Khách vẫn vào hàng chờ, ghi trận, chia tiền và làm thay đổi rating người khác, nhưng không lên bảng xếp hạng,
+  bục top 3, mục nổi bật hay huy hiệu. Bỏ tick là thành người chơi chính thức (giữ nguyên lịch sử).
+- Ngôn ngữ: Settings > Language (English | Tiếng Việt), lưu ở localStorage `kk-lang`; chữ nằm trong `i18n.js`.
+  Chữ mới trong app.js phải bọc `t('...')` hoặc ``L`...` `` và thêm bản dịch vào `VI` (test `tests/i18n.test.js` kiểm tra).
 - Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
   thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.
