@@ -342,7 +342,7 @@
     'Your icon': 'Biểu tượng',
     'Edit': 'Sửa',
     'Cool': 'Ngầu',
-    'Me': 'Của tôi',
+    'Me': 'Cá nhân',
     'Show the numbers of': 'Xem số liệu của',
     'Your account is not linked to a player in this group yet. Ask an admin to approve your join request.': 'Tài khoản của bạn chưa gắn với tên nào trong nhóm. Nhờ admin duyệt yêu cầu tham gia nhé.',
     'Pick a player to see their numbers.': 'Chọn một người để xem số liệu.',

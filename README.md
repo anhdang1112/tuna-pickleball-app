@@ -52,7 +52,7 @@ node --test tests/logic.test.js tests/sync.test.js
   (tab có chấm đỏ đếm số yêu cầu).
 - Thành viên: admin **Delete** được người chưa chơi trận / chưa vào buổi nào; người đã có lịch sử thì **Remove from group**
   (mất quyền vào nhóm, thành inactive, lịch sử trận và tiền giữ nguyên).
-- Icon: mỗi người tự chọn icon (emoji) + màu trong form thành viên (hoặc Settings > My icon & profile);
+- Icon: mỗi người tự chọn icon (emoji) + màu trong form thành viên (hoặc Cá nhân > ⚙ Cài đặt > thẻ hồ sơ);
   lưu ở `members.avatar` dạng `icon|màu`. Chưa chọn thì dùng chữ cái đầu của tên.
   Emoji chia 2 nhóm Ngầu / Dễ thương (`AV_SETS`). Đã thử bộ icon 3D (Fluent) nhưng bỏ vì trông "nhựa";
   lựa chọn lưu trong lúc đó (tên file như `fox`) tự đổi về emoji tương ứng (`AV_3D`).
@@ -63,7 +63,9 @@ node --test tests/logic.test.js tests/sync.test.js
 - Khách (guest): nút **+ Guest** khi thêm người mới trong buổi, hoặc tick Guest trong form thành viên (`members.guest`).
   Khách vẫn vào hàng chờ, ghi trận, chia tiền và làm thay đổi rating người khác, nhưng không lên bảng xếp hạng,
   bục top 3, mục nổi bật hay huy hiệu. Bỏ tick là thành người chơi chính thức (giữ nguyên lịch sử).
-- Tab **Của tôi** (`viewMe`): số liệu riêng của người đang đăng nhập – hạng, điểm, ± trong kỳ, T–B, % thắng, chuỗi;
+- 4 tab: Buổi chơi · Tổng quan · Thành viên · **Cá nhân** (icon tab là avatar của người dùng). Cài đặt mở từ nút ⚙ ở
+  đầu tab Cá nhân (`ui.tab = 'settings'`, tab Cá nhân vẫn sáng).
+- Tab **Cá nhân** (`viewMe`): số liệu riêng của người đang đăng nhập – hạng, điểm, ± trong kỳ, T–B, % thắng, chuỗi;
   ô số liệu theo kỳ; tiền cần trả / người khác nợ (khi đặt sân, bấm để mở buổi); biểu đồ điểm; cặp ăn ý & khắc tinh;
   5 trận gần nhất kèm điểm +/−; huy hiệu. Bản offline (không tài khoản) có ô "Xem số liệu của" để chọn người.
   Tab **Tổng quan** chỉ còn thông tin chung của nhóm. Chọn kỳ (`periodBar`) dùng chung cho hai tab.

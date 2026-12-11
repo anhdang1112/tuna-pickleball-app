@@ -537,3 +537,16 @@ details.elo > :last-child { margin-bottom: 16px; }
 .me-duo span { font-size: 18px; }
 .me-duo small { display: block; color: var(--muted); font-size: 12px; }
 .me-duo b { display: block; font-size: 15px; }
+.page-head { position: relative; }
+.page-head .gear { position: absolute; right: 0; top: 2px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink); display: grid; place-items: center; padding: 0; cursor: pointer; }
+.page-head .gear svg { width: 20px; height: 20px; }
+.page-head:has(.gear) .group-pick, .page-head:has(.gear) h1 { padding-right: 48px; }
+.sub-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 2px 2px 12px; }
+.sub-head .link { font-size: 15px; }
+.sub-head h2 { font-size: 24px; margin: 0; }
+.tab-av { display: none; }
+.tabs button.has-av .tab-person { display: none; }
+.tabs button.has-av .tab-av { display: block; padding: 3px 18px; border-radius: 999px; transition: background-color .2s; }
+.tabs button.has-av.on .tab-av { background: #dff4a6; }
+.tab-av .av.sm { width: 23px; height: 23px; font-size: 11px; display: flex; }
+.tabs button.has-av.on .tab-av .av { box-shadow: 0 0 0 2px var(--brand); }

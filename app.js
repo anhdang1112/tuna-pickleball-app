@@ -50,6 +50,7 @@
   // Line icons (stroke follows the text colour).
   const svg = (d, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     pin: svg('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
     people: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.6.6 2.7 2.2 3 5"/>'),
     cal: svg('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
@@ -95,7 +96,7 @@
 
   const myGroups = () => (remote && me() && me().groups) || [];
   // Tapping the group name opens the group sheet: rename it (admins) and, online, switch or create groups.
-  const pageHead = () => `<div class="page-head"><div class="eyebrow">${t('Group')}</div>${remote || isAdmin()
+  const pageHead = (extra = '') => `<div class="page-head">${extra}<div class="eyebrow">${t('Group')}</div>${remote || isAdmin()
     ? `<button class="group-pick" data-act="groups" aria-label="${remote ? t('Switch or create group') : t('Rename group')}"><h1>${esc(db.group.name)}</h1><span class="caret">${remote ? '▾' : '✎'}</span></button>`
     : `<h1>${esc(db.group.name)}</h1>`}</div>`;
 
@@ -113,17 +114,22 @@
   }
 
   /* ---------- render ---------- */
-  const TAB_LABELS = { session: () => t('Sessions'), me: () => t('Me'), dash: () => t('Dashboard'), members: () => t('Members'), settings: () => t('Settings') };
+  // Four tabs. Settings opens from the ⚙ on the Personal tab, so that tab stays lit there.
+  const TAB_LABELS = { session: () => t('Sessions'), dash: () => t('Dashboard'), members: () => t('Members'), me: () => t('Me') };
+  const navTab = () => (ui.tab === 'settings' ? 'me' : ui.tab);
   function render() {
     document.documentElement.lang = I18N.lang;
-    document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
+    document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span:not(.tab-av)'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
     $('#lang-dd').innerHTML = langDropdown();
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
     bdg = PB.badges(db.members, db.matches, db.sessions, calc);
-    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
+    document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === navTab()));
+    // The Personal tab shows the player's own avatar once we know who they are.
+    const mineId = myId(), tabAv = $('#tabs .tab-av');
+    if (tabAv) { tabAv.innerHTML = mineId ? avatar(mineId, 'sm') : ''; $('#tabs [data-tab="me"]').classList.toggle('has-av', !!mineId); }
     const reqs = isAdmin() ? (db.joinRequests || []).length : 0;
     $('#tabs [data-tab="members"]').dataset.dot = reqs ? String(reqs) : '';
     document.title = db.group.name + ' · Kitchen King';
@@ -723,7 +729,8 @@
     const id = myId();
     const pick = remote ? '' : `<label>${t('Show the numbers of')}<select data-f="viewAs"><option value="">– ${t('choose')} –</option>${db.members
       .filter((m) => m.active !== false).map((m) => `<option value="${m.id}" ${m.id === id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>`;
-    if (!id) return `${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Pick a player to see their numbers.')}</p></div>`;
+    const head = pageHead(`<button class="gear" data-act="tab" data-tab="settings" aria-label="${t('Settings')}">${ICON.gear}</button>`);
+    if (!id) return `${head}${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Pick a player to see their numbers.')}</p></div>`;
     const m = member(id);
     const range = PB.periodRange(ui.period, periodDate());
     const R = rankData(range);
@@ -776,7 +783,7 @@
     const duo = (label, icon, x, line) => `<div class="me-duo"><span>${icon}</span><small>${label}</small>${x ? `<b>${esc(nameOf(x.id))}</b><small>${line(x)}</small>` : `<b class="muted">${t('none yet')}</b>`}</div>`;
     const duos = `<div class="me-duos">${duo(t('Best partner'), '🤝', st.bestPartner, (x) => L`won ${x.wins} of ${x.games}`)}${duo(t('Nemesis'), '😈', st.nemesis, (x) => L`lost ${x.losses} of ${x.games}`)}</div>`;
 
-    return `${pick}${periodBar(range)}
+    return `${head}${pick}${periodBar(range)}
       ${hero}
       ${stats}
       ${money}
@@ -1124,7 +1131,8 @@
       !remote && row('reset', '🗑', t('Delete all data'), 'danger'),
       remote && row('logout', '↪', t('Sign out'), 'danger'),
     ].filter(Boolean).join('');
-    return `${remote ? viewAccount() : ''}
+    return `<div class="sub-head"><button class="link" data-tab="me">‹ ${t('Me')}</button><h2>${t('Settings')}</h2></div>
+      ${remote ? viewAccount() : ''}
       <div class="card set-list">${items}</div>
       ${remote ? '' : `<p class="muted small">${t('Data is stored on this device only. Fill in config.js to share it with the group through Supabase.')}</p>`}
       ${viewEloRules()}`;
