@@ -121,7 +121,7 @@
   const navTab = () => (ui.tab === 'settings' ? 'me' : ui.tab);
   function render() {
     document.documentElement.lang = I18N.lang;
-    document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span:not(.tab-av)'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
+    document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector(':scope > span:not(.tab-av)'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
     $('#lang-dd').innerHTML = langDropdown();
     document.body.classList.toggle('gated', !!gate);
