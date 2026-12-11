@@ -654,10 +654,6 @@
         <span class="rk-val"><b>${v}</b><small class="${cls}">${sub}</small></span></button>`;
     }).join('');
     const fresh = R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${R.games(m.id)})</button>`).join(', ');
-    const past = ui.period !== 'all' && ui.offset > 0;
-    const foot = ui.period === 'all' ? t('Rating is the Elo score over all matches; ± is the change overall.')
-      : past ? L`Rating is each player’s Elo score at the end of ${periodLabel()}; ± is how much it went up or down during ${periodLabel()}.`
-      : L`Rating is the Elo score over all matches; ± is the change in ${periodLabel()}.`;
     const first = firstDay();
     const nav = ui.period === 'all' ? '' : `<div class="per-nav">
         <button class="btn icon" data-act="per-step" data-v="1" ${!first || first >= range.from ? 'disabled' : ''} aria-label="${t('Earlier')}">‹</button>
@@ -676,7 +672,6 @@
         <div class="segs small"><span class="muted">${t('Sort by')}</span>${chip('sort', 'rating', ui.sort, t('Rating'))}${chip('sort', 'winRate', ui.sort, t('Win %'))}${chip('sort', 'wins', ui.sort, t('Wins'))}${chip('sort', 'games', ui.sort, t('Matches'))}</div>
         ${colHead}${rows || `<p class="muted center">${t('Nobody has played enough matches in this period.')}</p>`}
         ${R.fresh.length ? `<p class="muted small fresh">${L`Unranked (need ${PB.ELO.hideUntil} matches): ${fresh}`}</p>` : ''}
-        <p class="muted small foot">ⓘ ${foot}</p>
       </section>`;
   }
 

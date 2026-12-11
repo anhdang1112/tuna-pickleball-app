@@ -267,8 +267,6 @@
     'Wins': 'Thắng',
     'Nobody has played enough matches in this period.': 'Chưa ai chơi đủ số trận trong thời gian này.',
     'Unranked (need {0} matches): {1}': 'Chưa xếp hạng (cần {0} trận): {1}',
-    'Rating is the Elo score over all matches; ± is the change overall.': 'Điểm là điểm Elo qua mọi trận; ± là thay đổi từ trước tới nay.',
-    'Rating is the Elo score over all matches; ± is the change in {0}.': 'Điểm là điểm Elo qua mọi trận; ± là thay đổi trong {0}.',
 
     /* ---------- Player card ---------- */
     '{0} rating · {1}': '{0} điểm · {1}',
@@ -359,7 +357,6 @@
     'Earlier': 'Trước',
     'Later': 'Sau',
     'Player': 'Người chơi',
-    'Rating is each player’s Elo score at the end of {0}; ± is how much it went up or down during {1}.': 'Điểm là điểm Elo của mỗi người vào cuối {0}; ± là số điểm tăng hoặc giảm trong {1}.',
     'Guest: plays and pays, not on the leaderboard': 'Khách: vẫn chơi và chia tiền, không lên bảng xếp hạng',
     'Guest (plays and pays, but is not on the leaderboard, highlights or badges)': 'Khách (vẫn chơi và chia tiền, nhưng không lên bảng xếp hạng, mục nổi bật hay huy hiệu)',
     'Guests are not ranked and do not earn badges. Untick Guest on the Members tab to make them a regular player.': 'Khách không được xếp hạng và không nhận huy hiệu. Bỏ tick Khách ở tab Thành viên để thành người chơi chính thức.',
