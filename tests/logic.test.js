@@ -19,13 +19,15 @@ test('doubles: both teammates move the same amount, zero-sum when K is equal', (
 });
 
 test('favourite winning gains less than an upset (K=32 example from the notes)', () => {
-  const members = [mem('a', 'good'), mem('b'), mem('c', 'weak'), mem('d', 'weak')];
-  // start 1100+1000 vs 900+900 -> avg 1050 vs 900; use settings where everybody is established
+  const members = [mem('a'), mem('b'), mem('c'), mem('d')];
+  // Everyone starts at 1000; a first win makes a & b the favourites for the second match.
   const s = { eloOverride: { newGames: 0, marginBonus: false } };
-  const fav = PB.computeRatings(members, [{ id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '1' }], s);
-  const upset = PB.computeRatings(members, [{ id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'B', playedAt: '1' }], s);
+  const first = { id: 'w', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '1' };
+  const fav = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'A', playedAt: '2' }], s);
+  const upset = PB.computeRatings(members, [first, { id: 'x', teamA: ['a', 'b'], teamB: ['c', 'd'], winner: 'B', playedAt: '2' }], s);
+  assert.equal(fav.deltas.w.a, 16);
   assert.ok(fav.deltas.x.a > 0 && fav.deltas.x.a < Math.abs(upset.deltas.x.a));
-  assert.ok(Math.abs(fav.deltas.x.a + upset.deltas.x.a - 0) < 32.0001);
+  assert.ok(Math.abs(fav.deltas.x.a - upset.deltas.x.a - 32) < 0.0001);
 });
 
 test('margin multiplier: 11-9 x1, 11-2 x1.5, no score x1', () => {
@@ -169,7 +171,7 @@ test('session standings: win rate, then wins, then point difference; ties share 
 
 test('Elo constants are fixed and frozen', () => {
   assert.ok(Object.isFrozen(PB.ELO));
-  assert.deepEqual({ ...PB.ELO }, { k: 32, kNew: 40, newGames: 10, marginBonus: true, hideUntil: 5 });
+  assert.deepEqual({ ...PB.ELO }, { start: 1000, k: 32, kNew: 40, newGames: 10, marginBonus: true, hideUntil: 5 });
 });
 
 test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
@@ -193,4 +195,10 @@ test('badges: debut, streaks, donut, king of the day and unbeaten', () => {
 test('money is shown in English number format with the dong sign', () => {
   assert.equal(PB.formatVnd(620000), '620,000₫');
   assert.equal(PB.formatVnd(0), '0₫');
+});
+
+test('everyone starts at the same rating whatever level is stored', () => {
+  const members = [{ id: 'a', level: 'weak' }, { id: 'b', level: 'good' }, { id: 'c' }];
+  const { rating } = PB.computeRatings(members, []);
+  assert.deepEqual(rating, { a: 1000, b: 1000, c: 1000 });
 });

@@ -33,7 +33,7 @@ node --test tests/logic.test.js tests/sync.test.js
 
 ## Cách tính
 
-- Elo (cố định trong `PB.ELO`, không chỉnh trong app; Cài đặt chỉ hiện cách tính): bắt đầu 900 / 1000 / 1100 theo trình (Yếu / Trung bình / Khá). Rating đội = trung bình 2 người.
+- Elo (cố định trong `PB.ELO`, không chỉnh trong app; Cài đặt chỉ hiện cách tính): mọi người bắt đầu 1000 (`PB.ELO.start`). Rating đội = trung bình 2 người.
   K = 32, 10 trận đầu K = 40. Thắng đậm được nhân thêm tới ×1.5 (11–2), sát nút ×1 (11–9), không nhập tỉ số ×1.
   Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
 - Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 5 trận.

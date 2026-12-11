@@ -3,11 +3,10 @@
 (function (root) {
   'use strict';
 
-  const START_RATING = { weak: 900, mid: 1000, good: 1100 };
-  const LEVEL_LABEL = { weak: 'Beginner', mid: 'Intermediate', good: 'Advanced' };
   // Elo rules are fixed for every group (not editable), so ratings never change because someone
   // tweaked a setting. The Settings screen only explains them.
   const ELO = Object.freeze({
+    start: 1000,      // every player starts here (no skill levels)
     k: 32,            // K for established players
     kNew: 40,         // K while a player has fewer than newGames matches
     newGames: 10,
@@ -46,7 +45,7 @@
     const deltas = {}; // matchId -> { memberId: delta }
     const chance = {}; // matchId -> the winners' chance before the match (0..1)
     members.forEach((m) => {
-      rating[m.id] = START_RATING[m.level] || 1000;
+      rating[m.id] = s.start;
       games[m.id] = 0; wins[m.id] = 0; streak[m.id] = 0;
       history[m.id] = [];
     });
@@ -435,7 +434,7 @@
   ];
 
   const api = {
-    START_RATING, LEVEL_LABEL, ELO, DEFAULT_SETTINGS, BANKS, BADGES, badges,
+    ELO, DEFAULT_SETTINGS, BANKS, BADGES, badges,
     expected, marginMultiplier, computeRatings, sortMatches,
     winnerFromScore, checkScore, hasScore,
     queueOrder, balanceTeams, suggestNext,

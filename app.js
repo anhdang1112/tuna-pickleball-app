@@ -468,7 +468,7 @@
   }
 
   /* ---------- Dashboard (overview + ranking) ---------- */
-  const startOf = (id) => PB.START_RATING[(member(id) || {}).level] || 1000;
+  const startOf = () => PB.ELO.start;
 
   // Ranked members for the chosen period, sorted by ui.sort, plus those hidden until they have played enough.
   function rankData(range) {
@@ -590,7 +590,7 @@
     const others = db.members.filter((x) => x.id !== id).map((x) => `<option value="${x.id}" ${x.id === vsId ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
     const box = (label, v) => `<div class="stat"><small>${label}</small><b>${v}</b></div>`;
     return `
-      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}</h2><small class="muted">${PB.LEVEL_LABEL[m.level]} · ${Math.round(calc.rating[id])} rating</small></div></div>
+      <div class="player-head">${avatar(id, 'lg')}<div><h2>${esc(m.name)}</h2><small class="muted">${Math.round(calc.rating[id])} rating · ${calc.games[id]} ${calc.games[id] === 1 ? 'match' : 'matches'}</small></div></div>
       ${ratingChart(h, startOf(id))}
       <div class="stats">
         ${box('Rating', Math.round(calc.rating[id]))}${box('Matches', all.games)}${box('W–L', `${all.wins}–${all.losses}`)}
@@ -836,7 +836,7 @@
       <button class="mem ${m.active === false ? 'dim' : ''}" data-act="edit-member" data-id="${m.id}">
         ${avatar(m.id)}
         <span class="grow"><b>${esc(m.name)}</b>${isMe(m.id) ? ' <span class="tag mini">you</span>' : ''}${remote && m.role === 'admin' ? ' <span class="tag mini ok">Admin</span>' : ''}${remote && m.userId ? ` <span class="linked" title="Signed in">${ICON.link}</span>` : ''}
-          <small>${PB.LEVEL_LABEL[m.level]} · ${Math.round(calc.rating[m.id])} rating · ${calc.games[m.id]} ${calc.games[m.id] === 1 ? 'match' : 'matches'}${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ' · inactive' : ''}</small>
+          <small>${Math.round(calc.rating[m.id])} rating · ${calc.games[m.id]} ${calc.games[m.id] === 1 ? 'match' : 'matches'}${m.bank && m.bank.account ? ' · 🏦' : ''}${m.active === false ? ' · inactive' : ''}</small>
           ${Object.keys(bdg.earned[m.id]).length ? `<span class="mem-bd">${PB.BADGES.filter((b) => bdg.earned[m.id][b.key]).map((b) => `<span title="${esc(b.name)}">${b.icon}</span>`).join('')}</span>` : ''}</span>
         <span class="chev">›</span>
       </button>`).join('');
@@ -852,10 +852,8 @@
     const m = ui.modal.draft;
     const used = db.matches.some((x) => x.teamA.includes(m.id) || x.teamB.includes(m.id));
     const banks = PB.BANKS.map(([bin, n]) => `<option value="${bin}" ${m.bank.bin === bin ? 'selected' : ''}>${n}</option>`).join('');
-    const levels = Object.keys(PB.START_RATING).map((k) => `<option value="${k}" ${m.level === k ? 'selected' : ''}>${PB.LEVEL_LABEL[k]} (${PB.START_RATING[k]})</option>`).join('');
     return `<h2>${member(m.id) ? 'Edit member' : 'Add member'}</h2>
       <label>Name<input data-f="d.name" value="${esc(m.name)}" placeholder="e.g. Tuna"></label>
-      <label>Starting level (initial rating)<select data-f="d.level" ${isAdmin() ? '' : 'disabled'}>${levels}</select></label>
       <fieldset><legend>Bank account for payments (used when this player books the court)</legend>
         <label>Bank<select data-f="d.bin"><option value="">– none –</option>${banks}</select></label>
         <label>Account number<input data-f="d.account" inputmode="numeric" value="${esc(m.bank.account)}"></label>
@@ -888,7 +886,7 @@
   // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
   // same functions the ratings use, so the numbers here always match the app.
   function viewEloRules() {
-    const E = PB.ELO, S = PB.START_RATING;
+    const E = PB.ELO;
     const gain = (rWin, rLose, a, b) => Math.round(E.k * (1 - PB.expected(rWin, rLose)) * PB.marginMultiplier(a, b));
     const ex = [
       ['Evenly matched (1000 vs 1000), won 11–9', gain(1000, 1000, 11, 9)],
@@ -899,7 +897,7 @@
     return `<div class="card elo"><h3>How Elo works <span class="tag mini">Fixed</span></h3>
       <p class="muted small">The formula is fixed for the whole group and cannot be changed. Ratings are always recalculated from the first match in order, so editing or deleting an old match still gives the right result.</p>
       <ol class="rules">
-        <li><b>Starting rating</b> by level: Beginner ${S.weak} · Intermediate ${S.mid} · Advanced ${S.good}.</li>
+        <li><b>Starting rating</b>: everyone starts at <b>${E.start}</b>.</li>
         <li><b>Team strength</b> = the average rating of both players (in singles, the player’s own rating).</li>
         <li><b>Win chance</b> = 1 / (1 + 10<sup>(opponent − own) / 400</sup>). A 100-point gap ≈ 64% for the stronger team.</li>
         <li><b>Rating change</b> = K × (result − win chance) × margin factor. Win = 1, loss = 0. With the same K, the losers drop exactly what the winners gain.</li>
