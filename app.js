@@ -108,19 +108,15 @@
     document.documentElement.lang = I18N.lang;
     document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
-    $('#me-btn').setAttribute('aria-label', t('Account and settings'));
-    $('#lang-flags').innerHTML = langFlags();
+    $('#lang-dd').innerHTML = langDropdown();
     document.body.classList.toggle('gated', !!gate);
-    if (gate) { $('#me-btn').hidden = true; $('#view').innerHTML = viewGate(); renderModal(); return; }
+    if (gate) { $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
     bdg = PB.badges(db.members, db.matches, db.sessions, calc);
     document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === ui.tab));
     const reqs = isAdmin() ? (db.joinRequests || []).length : 0;
     $('#tabs [data-tab="members"]').dataset.dot = reqs ? String(reqs) : '';
     document.title = db.group.name + ' · Kitchen King';
-    const mine = me() && member(me().memberId);
-    $('#me-btn').hidden = false;
-    $('#me-btn').innerHTML = mine ? avatar(mine.id) : '<span class="av">⚙</span>';
     const views = { session: viewSession, dash: viewDashboard, members: viewMembers, settings: viewSettings };
     $('#view').innerHTML = views[ui.tab]();
     renderModal();
@@ -1047,9 +1043,15 @@
     vi: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ff0" points="15,4 16.18,7.63 20,7.63 16.91,9.87 18.09,13.5 15,11.26 11.91,13.5 13.09,9.87 10,7.63 13.82,7.63"/></svg>',
     en: '<svg viewBox="0 0 60 40"><clipPath id="fl-uk"><path d="M30,20 h30 v20 z v20 h-30 z h-30 v-20 z v-20 h30 z"/></clipPath><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" clip-path="url(#fl-uk)" stroke="#c8102e" stroke-width="5"/><path d="M30,0 v40 M0,20 h60" stroke="#fff" stroke-width="12"/><path d="M30,0 v40 M0,20 h60" stroke="#c8102e" stroke-width="7"/></svg>',
   };
-  function langFlags() {
-    const b = (v, name) => `<button class="flag ${I18N.lang === v ? 'on' : ''}" data-act="lang" data-v="${v}" title="${name}" aria-label="${name}" aria-pressed="${I18N.lang === v}">${FLAG[v]}</button>`;
-    return b('vi', 'Tiếng Việt') + b('en', 'English');
+  const LANGS = [['vi', 'Tiếng Việt', 'VI'], ['en', 'English', 'EN']];
+  // Top-bar dropdown: the current flag and code; tap to open the list (names always in their own language).
+  function langDropdown() {
+    const cur = LANGS.find((l) => l[0] === I18N.lang) || LANGS[1];
+    const opts = LANGS.map(([v, name]) => `<button class="lang-opt ${v === cur[0] ? 'on' : ''}" role="option" aria-selected="${v === cur[0]}" data-act="lang" data-v="${v}" lang="${v}">
+        <span class="flag">${FLAG[v]}</span><span class="grow">${name}</span>${v === cur[0] ? '<span class="tick">✓</span>' : ''}</button>`).join('');
+    return `<button class="lang-cur" data-act="lang-open" aria-haspopup="listbox" aria-expanded="${!!ui.langOpen}" aria-label="${t('Language')}">
+        <span class="flag">${FLAG[cur[0]]}</span><b>${cur[2]}</b><span class="caret">▾</span></button>
+      ${ui.langOpen ? `<div class="lang-menu" role="listbox">${opts}</div>` : ''}`;
   }
 
   // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
@@ -1533,7 +1535,8 @@
       a.href = URL.createObjectURL(blob); a.download = `kitchenking-${today()}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     },
-    lang: (el) => { I18N.setLang(el.dataset.v); render(); },
+    lang: (el) => { ui.langOpen = false; I18N.setLang(el.dataset.v); render(); },
+    'lang-open': () => { ui.langOpen = !ui.langOpen; $('#lang-dd').innerHTML = langDropdown(); },
     reset: () => {
       if (!confirm(t('Delete all members, sessions and matches on this device? This cannot be undone unless you have a backup file.'))) return;
       db = Store.empty(); Store.save(db); ui.sessionId = null; commit(t('Data deleted'));
@@ -1550,6 +1553,7 @@
   });
 
   document.addEventListener('click', (e) => {
+    if (ui.langOpen && !e.target.closest('#lang-dd')) { ui.langOpen = false; $('#lang-dd').innerHTML = langDropdown(); }
     if (e.target.closest('.rchart')) return; // tapping the chart reads values, it does not open the card
     const el = e.target.closest('[data-act], [data-tab]');
     if (el && !el.disabled) {

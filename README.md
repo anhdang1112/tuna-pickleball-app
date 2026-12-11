@@ -61,7 +61,7 @@ node --test tests/logic.test.js tests/sync.test.js
 - Khách (guest): nút **+ Guest** khi thêm người mới trong buổi, hoặc tick Guest trong form thành viên (`members.guest`).
   Khách vẫn vào hàng chờ, ghi trận, chia tiền và làm thay đổi rating người khác, nhưng không lên bảng xếp hạng,
   bục top 3, mục nổi bật hay huy hiệu. Bỏ tick là thành người chơi chính thức (giữ nguyên lịch sử).
-- Ngôn ngữ: Settings > Language (English | Tiếng Việt), lưu ở localStorage `kk-lang`; chữ nằm trong `i18n.js`.
+- Ngôn ngữ: ô chọn có cờ ở góc trên bên phải (Tiếng Việt | English), lưu ở localStorage `kk-lang`; chữ nằm trong `i18n.js`.
   Chữ mới trong app.js phải bọc `t('...')` hoặc ``L`...` `` và thêm bản dịch vào `VI` (test `tests/i18n.test.js` kiểm tra).
 - Xoá buổi: cuối trang buổi có **Delete this session**. Admin xoá được mọi buổi chưa chốt (kèm trận, người, chi phí);
   thành viên khác chỉ xoá được buổi trống. Buổi đã chốt phải mở lại trước.
