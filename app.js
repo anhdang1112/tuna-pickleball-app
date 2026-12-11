@@ -132,9 +132,24 @@
     renderModal();
   }
 
+  // While a popup is open the page behind it must not scroll. Fixing the body in place (and restoring
+  // the scroll position afterwards) is the way that also works in iPhone Safari.
+  let lockedY = null;
+  function lockScroll(on) {
+    const b = document.body.style;
+    if (on && lockedY === null) {
+      lockedY = scrollY;
+      Object.assign(b, { position: 'fixed', top: `-${lockedY}px`, left: '0', right: '0', width: '100%' });
+    } else if (!on && lockedY !== null) {
+      const y = lockedY; lockedY = null;
+      Object.assign(b, { position: '', top: '', left: '', right: '', width: '' });
+      scrollTo(0, y);
+    }
+  }
   function renderModal() {
     const box = $('#modal');
-    if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; lockScroll(false); return; }
+    lockScroll(true);
     const views = { install: viewInstall, record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup, 'new-session': viewNewSession };
     const prev = box.querySelector('.sheet');
     const keep = prev && !box.hidden && prev.dataset.type === ui.modal.type ? prev.scrollTop : 0;
@@ -1042,7 +1057,6 @@
     const row = (act, icon, label, cls = '') => `<button class="set-row ${cls}" data-act="${act}"><span class="set-ic">${icon}</span><span class="grow">${label}</span><span class="chev">›</span></button>`;
     const items = [
       canInstall() && row('install', '📲', t('Install app')),
-      remote && isAdmin() && row('copy-invite', '🔗', t('Copy invite link')),
       remote && row('groups', '👥', L`Groups (${myGroups().length})`),
       row('export', '💾', t('Download backup')),
       !remote && `<label class="set-row"><span class="set-ic">📥</span><span class="grow">${t('Import backup')}</span><span class="chev">›</span><input type="file" accept="application/json" data-f="import" hidden></label>`,

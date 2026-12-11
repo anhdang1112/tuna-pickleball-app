@@ -86,8 +86,8 @@ legend { font-size: 14px; font-weight: 800; color: var(--ink); padding: 0 4px; }
 .match .score { font-size: 18px; white-space: nowrap; }
 .summary { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; background: #f0f7e2; }
 
-.modal { position: fixed; inset: 0; background: rgba(10, 25, 18, .45); z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: var(--bg); width: 100%; max-width: 640px; max-height: 94vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
+.modal { position: fixed; inset: 0; background: rgba(10, 25, 18, .45); z-index: 10; overscroll-behavior: contain; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { overscroll-behavior: contain; background: var(--bg); width: 100%; max-width: 640px; max-height: 94vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
 .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .team-label { font-size: 13px; font-weight: 700; color: var(--muted); }
 .slot { display: block; width: 100%; margin: 6px 0; padding: 12px 8px; border: 2px dashed var(--line); border-radius: 12px; background: #fff; color: var(--muted); }
