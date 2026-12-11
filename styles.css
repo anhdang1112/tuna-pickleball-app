@@ -408,3 +408,14 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .ex div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid #f0eee8; font-size: 14px; }
 .ex div:first-child { border-top: 0; }
 @media (max-width: 420px) { .sum-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Group switcher */
+.group-pick { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; max-width: 100%; }
+.group-pick h1 { overflow: hidden; text-overflow: ellipsis; }
+.group-pick .caret { font-size: 14px; color: var(--muted, #6b7770); margin-top: 6px; flex: none; }
+.grp-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
+.grp { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--line, #e6e3da); border-radius: 14px; background: #fff; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.grp.on, .grp.on:disabled { border-color: var(--brand); background: #f3f9e6; cursor: default; opacity: 1; color: var(--ink); }
+.grp b, .grp small { display: block; }
+.grp small { color: var(--muted, #6b7770); font-size: 12px; }
+.grp-ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand, #0f3d2e); color: #c8f04a; font-weight: 800; flex: none; }

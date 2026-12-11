@@ -72,7 +72,12 @@
     if (!mine.length) return { state: 'nogroup', user };
     const pick = mine.find((m) => m.group_id === localStorage.getItem(GROUP_KEY)) || mine[0];
     gid = pick.group_id;
-    api.me = { userId: user.id, email: user.email, memberId: pick.id, role: pick.role, groups: mine.length };
+    // Every group this account plays in (one person can be in several), for the group switcher.
+    const names = check(await sb.from('groups').select('id, name').in('id', mine.map((m) => m.group_id)));
+    const groups = mine.map((m) => ({ id: m.group_id, role: m.role, name: (names.find((g) => g.id === m.group_id) || {}).name || 'Group' }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    localStorage.setItem(GROUP_KEY, gid);
+    api.me = { userId: user.id, email: user.email, memberId: pick.id, role: pick.role, groupId: gid, groups };
     const db = await fetchAll();
     subscribe();
     return { state: 'ready', db };
@@ -174,6 +179,11 @@
     localStorage.setItem(GROUP_KEY, g);
     location.replace(location.pathname);
   }
+  // Open another of my groups (full reload so live updates follow the new group).
+  function switchGroup(id) {
+    localStorage.setItem(GROUP_KEY, id);
+    location.replace(location.pathname);
+  }
   async function claim(code, memberId, newName) {
     const g = check(await sb.rpc('claim_member', { p_code: code, p_member_id: memberId || null, p_new_name: newName || null }));
     localStorage.setItem(GROUP_KEY, g);
@@ -227,7 +237,7 @@
 
   Object.assign(api, {
     start, save, reload, empty, uid, importJson, localLeftovers, mergeLocal, forgetLocal,
-    signInGoogle, signInEmail, verifyCode, signOut, createGroup, claim, inviteLink,
+    signInGoogle, signInEmail, verifyCode, signOut, createGroup, switchGroup, claim, inviteLink,
     load: loadLocal,
   });
   root.Store = api;

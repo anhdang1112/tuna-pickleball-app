@@ -62,7 +62,10 @@
     return `<span class="av ${size}" style="background:${bg};color:${fg}">${esc((n[0] || '?').toUpperCase())}</span>`;
   }
 
-  const pageHead = () => `<div class="page-head"><div class="eyebrow">Group</div><h1>${esc(db.group.name)}</h1></div>`;
+  const myGroups = () => (remote && me() && me().groups) || [];
+  const pageHead = () => `<div class="page-head"><div class="eyebrow">Group</div>${remote
+    ? `<button class="group-pick" data-act="groups" aria-label="Switch or create group"><h1>${esc(db.group.name)}</h1><span class="caret">▾</span></button>`
+    : `<h1>${esc(db.group.name)}</h1>`}</div>`;
 
   function commit(msg) {
     if (!Store.save(db)) toast('Could not save: storage is full or blocked');
@@ -95,7 +98,7 @@
   function renderModal() {
     const box = $('#modal');
     if (!ui.modal || gate) { box.hidden = true; box.innerHTML = ''; return; }
-    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare };
+    const views = { record: viewRecord, qr: viewQr, member: viewMemberForm, player: viewPlayer, share: viewShare, groups: viewGroups, 'new-group': viewNewGroup };
     const prev = box.querySelector('.sheet');
     const keep = prev && !box.hidden && prev.dataset.type === ui.modal.type ? prev.scrollTop : 0;
     box.innerHTML = `<div data-type="${ui.modal.type}" class="sheet ${ui.modal.type === 'record' ? 'page' : ''}">${views[ui.modal.type]()}</div>`;
@@ -923,11 +926,39 @@
       <p>${esc(me().email || '')}<br>In this group as <b>${esc(m ? m.name : '?')}</b> · ${isAdmin() ? 'admin' : 'member'}</p>
       <div class="row wrap">
         ${isAdmin() ? '<button class="btn" data-act="copy-invite">🔗 Copy invite link</button>' : ''}
+        <button class="btn" data-act="groups">👥 Groups (${myGroups().length})</button>
         <button class="btn" data-act="logout">Sign out</button>
       </div>
       ${left ? `<p class="muted small">This device still has old data not yet in the group: ${left.members.length} players, ${left.sessions.length} sessions, ${left.matches.length} matches. Players with the same name are merged.</p>
         <div class="row wrap"><button class="btn primary" data-act="upload-local">Upload to group</button><button class="btn" data-act="forget-local">Discard old data</button></div>` : ''}
     </div>`;
+  }
+
+  /* ---------- Groups (one account can play in several) ---------- */
+  function viewGroups() {
+    const list = myGroups();
+    const rows = list.map((g) => {
+      const on = g.id === me().groupId;
+      return `<button class="grp ${on ? 'on' : ''}" data-act="switch-group" data-id="${g.id}" ${on ? 'disabled' : ''}>
+        <span class="grp-ic">${esc((g.name.trim()[0] || '?').toUpperCase())}</span>
+        <span class="grow"><b>${esc(g.name)}</b><small>${g.role === 'admin' ? 'Admin' : 'Member'}</small></span>
+        ${on ? '<span class="tag mini">Current</span>' : '<span class="muted">Open ›</span>'}</button>`;
+    }).join('');
+    return `<h2>Your groups</h2>
+      <p class="muted small">Play with different crews? Each group has its own members, sessions, ratings and money. To join someone else’s group, open the invite link their admin sends you.</p>
+      <div class="grp-list">${rows}</div>
+      <div class="row"><button class="btn grow" data-act="close">Close</button>
+        <button class="btn primary grow" data-act="new-group">+ New group</button></div>`;
+  }
+
+  function viewNewGroup() {
+    const mine = member(me().memberId);
+    return `<h2>New group</h2>
+      <p class="muted small">You’ll be the admin. Then copy the invite link (Settings) and send it to the players.</p>
+      <label>Group name<input id="ng-group" placeholder="e.g. Sunday Crew" maxlength="60"></label>
+      <label>Your name in this group<input id="ng-name" value="${esc(mine ? mine.name : '')}" maxlength="40"></label>
+      <div class="row"><button class="btn grow" data-act="groups">Back</button>
+        <button class="btn primary grow" data-act="create-new-group">Create group</button></div>`;
   }
 
   /* ---------- Sign-in / group gate ---------- */
@@ -1127,6 +1158,19 @@
       const code = ($('#gate-code').value || '').replace(/\s/g, '');
       if (!/^\d{6,10}$/.test(code)) { toast('Enter the code from the email'); return; }
       Store.verifyCode(gate.sent, code).then(() => boot(), (e) => toast('The code is wrong or has expired: ' + e.message));
+    },
+    groups: () => {
+      if (!remote) { toast('Groups need the online version (Supabase in config.js)'); return; }
+      ui.modal = { type: 'groups' }; render();
+    },
+    'new-group': () => { ui.modal = { type: 'new-group' }; render(); $('#ng-group').focus(); },
+    'switch-group': (el) => { Store.switchGroup(el.dataset.id); },
+    'create-new-group': (el) => {
+      const g = $('#ng-group').value.trim(), n = $('#ng-name').value.trim();
+      if (!g || !n) { toast('Enter a group name and your name'); return; }
+      if (myGroups().some((x) => x.name.trim().toLowerCase() === g.toLowerCase()) && !confirm(`You already have a group called “${g}”. Create another one?`)) return;
+      el.disabled = true;
+      Store.createGroup(g, n).catch((e) => { el.disabled = false; toast(e.message); });
     },
     'create-group': () => {
       const g = $('#gate-group').value.trim(), n = $('#gate-name').value.trim();

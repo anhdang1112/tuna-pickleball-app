@@ -43,6 +43,8 @@ node --test tests/logic.test.js tests/sync.test.js
 - Giao diện bằng tiếng Anh; tiền hiển thị dạng `620,000₫`.
 - Chốt buổi: khi đã có trận, có chi phí và mọi người đã trả, admin hoặc người book sân bấm **Chốt buổi**.
   Sau đó điểm danh, trận, chi phí đều khoá (database cũng chặn). Chỉ admin mở lại được.
+- Nhiều nhóm: một tài khoản có thể ở nhiều nhóm (mỗi nhóm có thành viên, buổi, rating, tiền riêng). Bấm tên nhóm ở đầu trang
+  (hoặc Settings > Groups) để chuyển nhóm hoặc **+ New group** (người tạo là admin). Vào nhóm người khác bằng link mời.
 - Ảnh tổng kết: tab Tổng kết > **Ảnh tổng kết để gửi nhóm** > Chia sẻ (điện thoại), Copy ảnh (dán vào Messenger) hoặc Tải ảnh.
 - Hàng chờ: ai ít trận nhất trong buổi lên trước, bằng nhau thì ai chờ lâu hơn (giờ đến hoặc giờ kết thúc trận gần nhất).
   4 người được chia đội sao cho chênh rating ít nhất, tránh lặp lại cặp của trận trước.
