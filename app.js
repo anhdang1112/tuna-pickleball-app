@@ -50,6 +50,8 @@
   // Line icons (stroke follows the text colour).
   const svg = (d, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const ICON = {
+    chevDown: svg('<path d="M7 10l5 5 5-5"/>'),
+    pencil: svg('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
     gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
     pin: svg('<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'),
     people: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14c1.6.6 2.7 2.2 3 5"/>'),
@@ -97,7 +99,7 @@
   const myGroups = () => (remote && me() && me().groups) || [];
   // Tapping the group name opens the group sheet: rename it (admins) and, online, switch or create groups.
   const pageHead = (extra = '') => `<div class="page-head">${extra}<div class="eyebrow">${t('Group')}</div>${remote || isAdmin()
-    ? `<button class="group-pick" data-act="groups" aria-label="${remote ? t('Switch or create group') : t('Rename group')}"><h1>${esc(db.group.name)}</h1><span class="caret">${remote ? '▾' : '✎'}</span></button>`
+    ? `<button class="group-pick" data-act="groups" aria-label="${remote ? t('Switch or create group') : t('Rename group')}"><span class="gp-text"><h1>${esc(db.group.name)}</h1><small>${remote ? (myGroups().length > 1 ? L`Tap to switch group · ${myGroups().length} groups` : t('Tap to switch or create a group')) : t('Tap to rename')}</small></span><span class="gp-btn">${remote ? ICON.chevDown : ICON.pencil}</span></button>`
     : `<h1>${esc(db.group.name)}</h1>`}</div>`;
 
   function commit(msg) {
@@ -727,11 +729,7 @@
 
   function viewMe() {
     const id = myId();
-    // Groups this player belongs to, as chips: tap one to see your numbers there.
-    const groups = myGroups();
-    const pick = groups.length > 1 ? `<div class="me-groups">${groups.map((g) => g.id === me().groupId
-      ? `<span class="grp-chip on">${esc(g.name)}</span>`
-      : `<button class="grp-chip" data-act="switch-group" data-id="${g.id}" data-stay="me">${esc(g.name)}</button>`).join('')}</div>` : '';
+    const pick = '';
     const head = pageHead(`<button class="gear" data-act="tab" data-tab="settings" aria-label="${t('Settings')}">${ICON.gear}</button>`);
     if (!id) return `${head}${pick}<div class="card center"><p>${remote ? t('Your account is not linked to a player in this group yet. Ask an admin to approve your join request.') : t('Personal numbers need the online version with sign-in.')}</p></div>`;
     const m = member(id);
@@ -1616,7 +1614,8 @@
     },
     'new-group': () => { ui.modal = { type: 'new-group' }; render(); $('#ng-group').focus(); },
     'switch-group': (el) => {
-      if (el.dataset.stay) try { sessionStorage.setItem('kk-open-tab', el.dataset.stay); } catch (_) { /* private mode */ }
+      // Come back to the same tab in the new group (the page reloads).
+      try { sessionStorage.setItem('kk-open-tab', ui.tab); } catch (_) { /* private mode */ }
       Store.switchGroup(el.dataset.id);
     },
     'create-new-group': (el) => {

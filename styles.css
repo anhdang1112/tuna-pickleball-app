@@ -408,9 +408,13 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 @media (max-width: 420px) { .sum-stats { grid-template-columns: repeat(2, 1fr); } }
 
 /* Group switcher */
-.group-pick { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; max-width: 100%; }
-.group-pick h1 { overflow: hidden; text-overflow: ellipsis; }
-.group-pick .caret { font-size: 14px; color: var(--muted, #6b7770); margin-top: 6px; flex: none; }
+.group-pick { display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0 0; padding: 10px 10px 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.group-pick:hover, .group-pick:active { border-color: var(--brand); background: #f6faf2; }
+.group-pick .gp-text { flex: 1; min-width: 0; }
+.group-pick h1 { margin: 0; font-size: 21px; overflow: hidden; text-overflow: ellipsis; }
+.group-pick small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+.group-pick .gp-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #dff4a6; color: var(--brand); display: grid; place-items: center; }
+.group-pick .gp-btn svg { width: 20px; height: 20px; stroke-width: 2.4; }
 .grp-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; }
 .grp { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--line, #e6e3da); border-radius: 14px; background: #fff; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .grp.on, .grp.on:disabled { border-color: var(--brand); background: #f3f9e6; cursor: default; opacity: 1; color: var(--ink); }
@@ -540,7 +544,8 @@ details.elo > :last-child { margin-bottom: 16px; }
 .page-head { position: relative; }
 .page-head .gear { position: absolute; right: 0; top: 2px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink); display: grid; place-items: center; padding: 0; cursor: pointer; }
 .page-head .gear svg { width: 20px; height: 20px; }
-.page-head:has(.gear) .group-pick, .page-head:has(.gear) h1 { padding-right: 48px; }
+.page-head:has(.gear) .eyebrow { padding-right: 48px; min-height: 40px; }
+.page-head:has(.gear) > h1 { padding-right: 48px; }
 .sub-head { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 2px 2px 12px; }
 .sub-head .link { font-size: 15px; }
 .sub-head h2 { font-size: 24px; margin: 0; }
@@ -550,7 +555,3 @@ details.elo > :last-child { margin-bottom: 16px; }
 .tabs button.has-av.on .tab-av { background: #dff4a6; }
 .tab-av .av.sm { width: 23px; height: 23px; font-size: 11px; display: flex; }
 .tabs button.has-av.on .tab-av .av { box-shadow: 0 0 0 2px var(--brand); }
-.me-groups { display: flex; gap: 6px; overflow-x: auto; margin: -6px 0 12px; padding-bottom: 2px; scrollbar-width: none; }
-.me-groups::-webkit-scrollbar { display: none; }
-.grp-chip { flex: none; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.grp-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }

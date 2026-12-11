@@ -67,7 +67,8 @@ node --test tests/logic.test.js tests/sync.test.js
   đầu tab Cá nhân (`ui.tab = 'settings'`, tab Cá nhân vẫn sáng).
 - Tab **Cá nhân** (`viewMe`): số liệu riêng của người đang đăng nhập – hạng, điểm, ± trong kỳ, T–B, % thắng, chuỗi;
   ô số liệu theo kỳ; tiền cần trả / người khác nợ (khi đặt sân, bấm để mở buổi); biểu đồ điểm; cặp ăn ý & khắc tinh;
-  5 trận gần nhất kèm điểm +/−; huy hiệu. Chỉ hiện số liệu của chính người đăng nhập; ai ở nhiều nhóm thì có hàng chip tên nhóm để chuyển (vẫn ở tab Cá nhân).
+  5 trận gần nhất kèm điểm +/−; huy hiệu. Chỉ hiện số liệu của chính người đăng nhập. Đổi nhóm bằng ô tên nhóm ở đầu mọi tab (nút ⌄ tròn + dòng
+  "Chạm để đổi nhóm · n nhóm"); sau khi đổi, app mở lại đúng tab đang xem.
   Bản offline không có tài khoản nên tab này chỉ hiện lời nhắc.
   Tab **Tổng quan** chỉ còn thông tin chung của nhóm. Chọn kỳ (`periodBar`) dùng chung cho hai tab.
 - Cài đặt: thẻ hồ sơ (chạm để sửa icon/ngân hàng), một danh sách nút (Cài app, Nhóm, Sao lưu, Đăng xuất; link mời nằm ở tab Thành viên, theo nhóm đang chọn),
