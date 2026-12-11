@@ -329,7 +329,6 @@ section > h2.sec { margin: 0 2px 8px; }
 .invite { background: #f0f7e2; border-radius: 12px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; }
 .gate-foot { text-align: center; color: var(--muted); font-size: 12.5px; margin: 14px 0; }
 .gate-foot a { color: inherit; }
-.lang-switch { justify-content: center; margin: 14px 0; }
 .hero-gap { height: 10px; }
 
 /* ---------- Session standings ---------- */
@@ -460,3 +459,13 @@ h2.sec + .podium, h2.sec + .card.sr { margin-top: 6px; }
 .ns-add input { margin: 0; }
 .av.sm.new { background: var(--accent); color: var(--brand); }
 .tag.guest { background: #fff1d6; color: #8a5a00; }
+.per-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 12px; }
+.per-nav b { font-size: 15px; }
+.per-nav .btn.icon { width: 40px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
+.per-nav .btn.icon:disabled { opacity: .3; }
+.rk-cols { display: flex; justify-content: space-between; padding: 4px 14px 2px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.top-right { display: flex; align-items: center; gap: 12px; }
+.flags { display: flex; gap: 6px; }
+.flag { border: 0; padding: 0; background: none; width: 26px; height: 18px; border-radius: 4px; overflow: hidden; opacity: .35; filter: grayscale(.6); box-shadow: 0 0 0 1px rgba(0, 0, 0, .12); cursor: pointer; transition: opacity .15s; }
+.flag svg { display: block; width: 100%; height: 100%; }
+.flag.on { opacity: 1; filter: none; box-shadow: 0 0 0 2px var(--brand); }

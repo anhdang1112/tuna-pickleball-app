@@ -174,7 +174,7 @@ test('session standings: win rate, then wins, then point difference; ties share 
 
 test('Elo constants are fixed and frozen', () => {
   assert.ok(Object.isFrozen(PB.ELO));
-  assert.deepEqual({ ...PB.ELO }, { start: 1000, k: 32, kNew: 40, newGames: 10, hideUntil: 5 });
+  assert.deepEqual({ ...PB.ELO }, { start: 1000, k: 32, kNew: 40, newGames: 10, hideUntil: 3 });
 });
 
 test('badges: debut, streaks, donut, king of the day and unbeaten', () => {

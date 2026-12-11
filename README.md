@@ -37,7 +37,9 @@ node --test tests/logic.test.js tests/sync.test.js
 - Rating (cố định trong `PB.ELO`, không chỉnh trong app; Settings chỉ hiện cách tính): mọi người bắt đầu 1000.
   Thắng +16, thua −16 cho mỗi người trong đội; 10 trận đầu của mỗi người là ±20. Không tính đối thủ mạnh/yếu,
   không tính cách biệt tỉ số. Rating luôn được tính lại từ đầu theo thứ tự trận, nên sửa/xoá trận cũ vẫn đúng.
-- Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 5 trận.
+- Người mới ẩn khỏi bảng xếp hạng cho đến khi đủ 3 trận (`PB.ELO.hideUntil`).
+- Tổng quan: chọn Tháng này / Năm nay / Tất cả, nút ‹ › để xem tháng hoặc năm trước. Với kỳ đã qua, điểm là điểm lúc cuối kỳ;
+  ± luôn là số điểm tăng/giảm trong kỳ đang xem (ghi rõ "tháng này", "tháng 11/2026", "năm 2025", "tổng").
 - Huy hiệu (12 loại, `PB.BADGES`) tính lại từ lịch sử trận: First Serve, Warmed Up / Grinder / Centurion (10/50/100 trận),
   On Fire / Unstoppable (thắng 3/5 trận liền), Kitchen King (nhất buổi, ≥3 trận), Flawless (thắng hết buổi),
   Donut (11–0), Dynamic Duo, Regular (10 buổi), Elite (rating ≥1200).

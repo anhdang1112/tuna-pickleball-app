@@ -23,7 +23,7 @@
   let db = null;
   let gate = { state: 'loading' }; // login / nogroup / join / error screens before the app itself
   const remote = Store.mode === 'remote';
-  const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', sort: 'rating', form: null, modal: null };
+  const ui = { tab: 'session', sessionId: null, sub: 'matches', period: 'month', offset: 0, sort: 'rating', form: null, modal: null };
   let calc = null, bdg = null;
 
   /* ---------- helpers ---------- */
@@ -109,6 +109,7 @@
     document.querySelectorAll('#tabs button').forEach((b) => { const s = b.querySelector('span'); if (s && TAB_LABELS[b.dataset.tab]) s.textContent = TAB_LABELS[b.dataset.tab](); });
     $('#tabs').setAttribute('aria-label', t('Main navigation'));
     $('#me-btn').setAttribute('aria-label', t('Account and settings'));
+    $('#lang-flags').innerHTML = langFlags();
     document.body.classList.toggle('gated', !!gate);
     if (gate) { $('#me-btn').hidden = true; $('#view').innerHTML = viewGate(); renderModal(); return; }
     calc = PB.computeRatings(db.members, db.matches);
@@ -526,20 +527,23 @@
   function rankData(range) {
     const rec = PB.recordStats(db.members, db.matches, range);
     const change = (id) => PB.ratingChange(calc.history[id], startOf(id), range);
+    // Rating and match count at the end of the period (the same as now for the current month or year).
+    const upTo = (id) => range.to ? calc.history[id].filter((x) => x.at < range.to) : calc.history[id];
+    const rating = (id) => { const h = upTo(id); return h.length ? h[h.length - 1].rating : startOf(id); };
     const ranked = [], fresh = [];
     db.members.forEach((m) => {
       if (m.guest) return;
-      if (calc.games[m.id] < PB.ELO.hideUntil) { if (m.active !== false) fresh.push(m); return; }
+      if (upTo(m.id).length < PB.ELO.hideUntil) { if (m.active !== false && (!range.from || rec[m.id].games)) fresh.push(m); return; }
       if (range.from && !rec[m.id].games) return;
       ranked.push(m);
     });
     // By rating: equal ratings are split by head-to-head record (logic.js rankByValue).
-    const ratingOrder = PB.rankByValue(ranked.map((m) => m.id), (id) => calc.rating[id], db.matches);
+    const ratingOrder = PB.rankByValue(ranked.map((m) => m.id), rating, range.to ? db.matches.filter((mt) => mt.playedAt < range.to) : db.matches);
     const byRating = ratingOrder.map((r) => member(r.id));
     const ratingPlace = {}, h2h = {};
     ratingOrder.forEach((r) => { ratingPlace[r.id] = r.place; if (r.byH2H) h2h[r.id] = true; });
     const key = {
-      rating: (m) => calc.rating[m.id], winRate: (m) => rec[m.id].winRate, wins: (m) => rec[m.id].wins, games: (m) => rec[m.id].games,
+      rating: (m) => rating(m.id), winRate: (m) => rec[m.id].winRate, wins: (m) => rec[m.id].wins, games: (m) => rec[m.id].games,
     }[ui.sort];
     const place = {};
     if (ui.sort === 'rating') {
@@ -551,16 +555,35 @@
       // Equal values share a place (1, 2, 2, 4).
       ranked.forEach((m, i) => { place[m.id] = i && key(m) === key(ranked[i - 1]) ? place[ranked[i - 1].id] : i + 1; });
     }
-    return { rec, change, ranked, byRating, ratingPlace, h2h, fresh, place, key };
+    return { rec, change, rating, games: (id) => upTo(id).length, ranked, byRating, ratingPlace, h2h, fresh, place, key };
   }
 
+  // The dashboard looks at one month or year: ui.offset steps back from the current one (0 = now).
+  function periodDate() {
+    const d = new Date(), o = ui.offset || 0;
+    if (ui.period === 'month') return new Date(d.getFullYear(), d.getMonth() - o, 15);
+    if (ui.period === 'year') return new Date(d.getFullYear() - o, 5, 15);
+    return d;
+  }
   function periodLabel() {
-    const d = new Date();
+    const d = periodDate();
     return ui.period === 'month' ? monthYear(d.getMonth(), d.getFullYear()) : ui.period === 'year' ? `${d.getFullYear()}` : t('All time');
+  }
+  // Short words for the ± change: "this month", "in 11/2026", "in 2025", "overall".
+  function changeWhen() {
+    const d = periodDate(), o = ui.offset || 0;
+    if (ui.period === 'month') return o ? L`in ${d.getMonth() + 1}/${d.getFullYear()}` : t('this month');
+    if (ui.period === 'year') return o ? L`in ${d.getFullYear()}` : t('this year');
+    return t('overall');
+  }
+  // Earliest day with data, so the ‹ button stops there.
+  function firstDay() {
+    const days = db.sessions.map((s) => s.date).concat(db.matches.map((m) => (m.playedAt || '').slice(0, 10))).filter(Boolean).sort();
+    return days[0] || '';
   }
 
   function viewDashboard() {
-    const range = PB.periodRange(ui.period);
+    const range = PB.periodRange(ui.period, periodDate());
     const inP = (iso) => !range.from || (iso >= range.from && iso < range.to);
     const sessions = db.sessions.filter((s) => inP(s.date));
     const hl = PB.highlights(db.members.filter((m) => !m.guest), db.matches, range);
@@ -578,9 +601,9 @@
       you = `<section class="card you" data-act="player" data-id="${id}">
         <div class="you-top">${avatar(id, 'lg')}<div class="grow"><small class="muted">${t('You')} · ${periodLabel()}</small>
           <div class="you-name">${esc(mine.name)}</div></div>
-          <div class="you-rank">${pos >= 0 ? `<small>${t('Rank')}</small><b>#${pos + 1}</b>` : `<small>${t('Unranked')}</small><b>${calc.games[id]}/${PB.ELO.hideUntil}</b>`}</div></div>
+          <div class="you-rank">${pos >= 0 ? `<small>${t('Rank')}</small><b>#${pos + 1}</b>` : `<small>${t('Unranked')}</small><b>${R.games(id)}/${PB.ELO.hideUntil}</b>`}</div></div>
         <div class="you-stats">
-          <div><small>${t('Rating')}</small><b>${Math.round(calc.rating[id])}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small></div>
+          <div><small>${t('Rating')}</small><b>${Math.round(R.rating(id))}</b><small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)} ${changeWhen()}</small></div>
           <div><small>${t('W–L')}</small><b>${r.wins}–${r.losses}</b><small class="muted">${r.games ? pct(r.winRate) : '–'}</small></div>
           <div><small>${t('Streak')}</small><b>${streakText(r.streak)}</b><small class="muted">${L`best ${r.bestStreak}`}</small></div>
         </div>
@@ -592,7 +615,7 @@
     const top = R.byRating.slice(0, 3);
     const stage = podium(top.map((m, i) => {
       const r = R.rec[m.id], ch = R.change(m.id);
-      return { id: m.id, place: R.ratingPlace[m.id], value: Math.round(calc.rating[m.id]), sub: wl(r.wins, r.losses),
+      return { id: m.id, place: R.ratingPlace[m.id], value: Math.round(R.rating(m.id)), sub: wl(r.wins, r.losses),
         extra: `<small class="${ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'}">${sign(ch)}</small>` };
     }));
     const podiumSec = stage ? `<section><h2 class="sec">${t('Top rating')} · ${periodLabel()}</h2>${stage}</section>` : '';
@@ -614,11 +637,11 @@
     // Ranking list
     const value = (m) => {
       const r = R.rec[m.id];
-      if (ui.sort === 'winRate') return [r.games ? pct(r.winRate) : '–', L`${Math.round(calc.rating[m.id])} rating`, ''];
+      if (ui.sort === 'winRate') return [r.games ? pct(r.winRate) : '–', L`${Math.round(R.rating(m.id))} rating`, ''];
       if (ui.sort === 'wins') return [r.wins, r.wins === 1 ? t('win') : t('wins'), ''];
       if (ui.sort === 'games') return [r.games, r.games === 1 ? t('match') : t('matches'), ''];
       const ch = R.change(m.id);
-      return [Math.round(calc.rating[m.id]), sign(ch), ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'];
+      return [Math.round(R.rating(m.id)), sign(ch), ch > 0 ? 'up' : ch < 0 ? 'down' : 'muted'];
     };
     const youTag = ` <span class="tag mini">${t('you')}</span>`;
     const h2hTag = ` <span class="tag mini" title="${t('Same rating – ranked by head-to-head')}">H2H</span>`;
@@ -630,19 +653,28 @@
           <small>${wl(r.wins, r.losses)} · ${cnt(r.games, t('match'), t('matches'))} · ${cnt(r.sessions, t('session'), t('sessions'))}</small></span>
         <span class="rk-val"><b>${v}</b><small class="${cls}">${sub}</small></span></button>`;
     }).join('');
-    const fresh = R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${calc.games[m.id]})</button>`).join(', ');
+    const fresh = R.fresh.map((m) => `<button class="link" data-act="player" data-id="${m.id}">${esc(m.name)} (${R.games(m.id)})</button>`).join(', ');
+    const past = ui.period !== 'all' && ui.offset > 0;
     const foot = ui.period === 'all' ? t('Rating is the Elo score over all matches; ± is the change overall.')
+      : past ? L`Rating is each player’s Elo score at the end of ${periodLabel()}; ± is how much it went up or down during ${periodLabel()}.`
       : L`Rating is the Elo score over all matches; ± is the change in ${periodLabel()}.`;
+    const first = firstDay();
+    const nav = ui.period === 'all' ? '' : `<div class="per-nav">
+        <button class="btn icon" data-act="per-step" data-v="1" ${!first || first >= range.from ? 'disabled' : ''} aria-label="${t('Earlier')}">‹</button>
+        <b>${periodLabel()}</b>
+        <button class="btn icon" data-act="per-step" data-v="-1" ${ui.offset > 0 ? '' : 'disabled'} aria-label="${t('Later')}">›</button></div>`;
+    const colHead = ui.sort === 'rating' && rows ? `<div class="rk-cols"><span>${t('Player')}</span><span>${t('Rating')} · ± ${changeWhen()}</span></div>` : '';
 
     return `${pageHead()}
       <div class="segs seg-group">${chip('period', 'month', ui.period, t('This month'))}${chip('period', 'year', ui.period, t('This year'))}${chip('period', 'all', ui.period, t('All time'))}</div>
+      ${nav}
       <div class="kpis">${kpi(t('Sessions'), sessions.length, ICON.cal)}${kpi(t('Matches'), hl.matches, ICON.paddleSm)}${kpi(t('Players'), players, ICON.people)}${kpi(t('Court fees'), PB.formatVnd(money), ICON.coin)}</div>
       ${you}${podiumSec}
       ${tiles ? `<section><h2 class="sec">${t('Highlights')} · ${periodLabel()}</h2><div class="hls">${tiles}</div></section>` : ''}
       <section class="card board">
         <div class="board-head"><h2 class="sec">${ICON.chart} ${t('Leaderboard')}</h2><small class="muted">${periodLabel()} · ${cnt(hl.matches, t('match'), t('matches'))}</small></div>
         <div class="segs small"><span class="muted">${t('Sort by')}</span>${chip('sort', 'rating', ui.sort, t('Rating'))}${chip('sort', 'winRate', ui.sort, t('Win %'))}${chip('sort', 'wins', ui.sort, t('Wins'))}${chip('sort', 'games', ui.sort, t('Matches'))}</div>
-        ${rows || `<p class="muted center">${t('Nobody has played enough matches in this period.')}</p>`}
+        ${colHead}${rows || `<p class="muted center">${t('Nobody has played enough matches in this period.')}</p>`}
         ${R.fresh.length ? `<p class="muted small fresh">${L`Unranked (need ${PB.ELO.hideUntil} matches): ${fresh}`}</p>` : ''}
         <p class="muted small foot">ⓘ ${foot}</p>
       </section>`;
@@ -1004,7 +1036,6 @@
   function viewSettings() {
     const dis = isAdmin() ? '' : 'disabled';
     return `
-      <div class="card"><h3>${t('Language')}</h3>${langSwitch()}</div>
       ${remote ? viewAccount() : ''}
       <div class="card"><label>${t('Group name')}<input data-f="group.name" value="${esc(db.group.name)}" ${dis}></label></div>
       ${viewEloRules()}
@@ -1016,11 +1047,14 @@
         <button class="btn danger" data-act="reset">${t('Delete all data')}</button></div></div>`}`;
   }
 
-  // Language buttons: each name is always written in its own language.
-  function langSwitch(compact) {
-    const b = (v, label) => `<button class="seg ${I18N.lang === v ? 'on' : ''}" data-act="lang" data-v="${v}" lang="${v}">${label}</button>`;
-    return compact ? `<div class="segs small lang-switch">${b('en', 'EN')}${b('vi', 'VI')}</div>`
-      : `<div class="segs seg-group">${b('en', 'English')}${b('vi', 'Tiếng Việt')}</div>`;
+  // Language: two small flags in the top bar (SVG, because flag emoji do not show on Windows).
+  const FLAG = {
+    vi: '<svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ff0" points="15,4 16.18,7.63 20,7.63 16.91,9.87 18.09,13.5 15,11.26 11.91,13.5 13.09,9.87 10,7.63 13.82,7.63"/></svg>',
+    en: '<svg viewBox="0 0 60 40"><clipPath id="fl-uk"><path d="M30,20 h30 v20 z v20 h-30 z h-30 v-20 z v-20 h30 z"/></clipPath><rect width="60" height="40" fill="#012169"/><path d="M0,0 L60,40 M60,0 L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0 L60,40 M60,0 L0,40" clip-path="url(#fl-uk)" stroke="#c8102e" stroke-width="5"/><path d="M30,0 v40 M0,20 h60" stroke="#fff" stroke-width="12"/><path d="M30,0 v40 M0,20 h60" stroke="#c8102e" stroke-width="7"/></svg>',
+  };
+  function langFlags() {
+    const b = (v, name) => `<button class="flag ${I18N.lang === v ? 'on' : ''}" data-act="lang" data-v="${v}" title="${name}" aria-label="${name}" aria-pressed="${I18N.lang === v}">${FLAG[v]}</button>`;
+    return b('vi', 'Tiếng Việt') + b('en', 'English');
   }
 
   // The Elo rules are fixed (logic.js ELO); this only explains them. Examples are computed by the
@@ -1153,7 +1187,7 @@
   // The language switch sits under every sign-in / group screen so people can change it before signing in.
   function viewGate() {
     const body = gateBody();
-    return gate.state === 'loading' ? body : body + langSwitch(true);
+    return body;
   }
 
   function gateBody() {
@@ -1375,7 +1409,8 @@
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast(t('Copied – paste it into your group chat')), () => prompt(t('Copy this text:'), text));
     },
     player: (el) => { ui.modal = { type: 'player', id: el.dataset.id }; render(); },
-    period: (el) => { ui.period = el.dataset.v; render(); },
+    period: (el) => { ui.period = el.dataset.v; ui.offset = 0; render(); },
+    'per-step': (el) => { ui.offset = Math.max(0, (ui.offset || 0) + Number(el.dataset.v)); render(); },
     sort: (el) => { ui.sort = el.dataset.v; render(); },
     'new-member': () => { ui.modal = { type: 'member', draft: { id: Store.uid(), name: '', level: 'mid', bank: { bin: '', account: '', name: '' }, active: true, role: 'member', userId: null } }; render(); },
     'edit-member': (el) => {

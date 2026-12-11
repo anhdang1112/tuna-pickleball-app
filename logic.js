@@ -11,7 +11,7 @@
     k: 32,            // a win is +k/2, a loss -k/2 (16 points)
     kNew: 40,         // first newGames matches move k/2 = 20 points
     newGames: 10,
-    hideUntil: 5,      // keep new players out of the ranking until this many matches
+    hideUntil: 3,      // keep new players out of the ranking until this many matches
   });
   const DEFAULT_SETTINGS = Object.assign({ gameTo: 11 }, ELO);
 
