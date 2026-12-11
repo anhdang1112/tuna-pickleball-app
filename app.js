@@ -1026,7 +1026,7 @@
       ? L`${who} has no matches or sessions yet, so they can be deleted completely (their account also loses access to this group).`
       : L`${who} has no matches or sessions yet, so they can be deleted completely.`;
     return `<div class="form-head"><button class="link" data-act="close">‹ ${t('Back')}</button></div>
-      <h2>${member(m.id) ? t('Edit member') : t('Add member')}</h2>
+      <h2>${!member(m.id) ? t('Add member') : isMe(m.id) ? t('My Profile') : t('Update Profile')}</h2>
       <label>${t('Name')}<input data-f="d.name" value="${esc(m.name)}" placeholder="${t('e.g. Tuna')}"></label>
       <fieldset><legend>${t('Bank account for payments')}</legend>
         <p class="muted small fs-note">${t('Used when this player books the court.')}</p>
